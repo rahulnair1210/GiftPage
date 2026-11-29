@@ -21,6 +21,7 @@ console.log(`\nTesting ${base}\n`);
 const health = await call('GET', 'health');
 ok(health.status === 200, `server is up (store: ${health.data.store}, payments: ${health.data.payments})`);
 const testMode = health.data.payments === 'test';
+const freeMode = health.data.payments === 'free';
 
 const created = await call('POST', 'gifts', { body: { config: { name: 'Smoke Test', unlock: { date: iso(3), tz: 'Asia/Kolkata' } } } });
 ok(created.status === 201 && created.data.id && created.data.key, 'creates a draft with a private edit key');
@@ -45,7 +46,14 @@ ok(avail.data.available === true, 'link name is available');
 ok((await call('GET', 'slugs/ad')).data.available === false, 'rejects too-short link names');
 ok((await call('POST', `gifts/${id}/checkout`, { key, body: { slug, email: 'not-an-email' } })).status === 400, 'checkout requires a valid email');
 
-if (testMode) {
+if (freeMode) {
+  const pub = await call('POST', `gifts/${id}/checkout`, { key, body: { slug } });
+  ok(pub.status === 200 && pub.data.published && pub.data.url.endsWith(`/g/${slug}`), `free publishing works without email or payment (${pub.data.url})`);
+  const locked = await call('GET', `view/${slug}`);
+  ok(locked.data.locked === true && !('photos' in locked.data.gift), 'gift is locked before the date');
+  ok((await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, unlock: { date: iso(-1), tz: 'Asia/Kolkata' } } } })).status === 200, 'can edit after publishing');
+  ok((await call('GET', `view/${slug}`)).data.locked === false, 'opens once the date has started');
+} else if (testMode) {
   const co = await call('POST', `gifts/${id}/checkout`, { key, body: { slug, email: 'buyer@example.com', phone: '+91 98765 43210' } });
   ok(co.status === 200 && co.data.orderId, 'checkout creates an order');
   const other = await call('POST', 'gifts', { body: { config: { name: 'Other' } } });

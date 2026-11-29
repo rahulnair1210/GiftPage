@@ -14,5 +14,10 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('a[data-site-mail]').forEach((a) => { a.href = 'mailto:' + SITE.email; a.textContent = SITE.email; });
   document.querySelectorAll('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
   const prices = document.querySelectorAll('[data-price]');
-  if (prices.length) fetch('/api/config').then((r) => r.json()).then((c) => prices.forEach((el) => { el.textContent = '₹' + c.priceInr; })).catch(() => {});
+  fetch('/api/config').then((r) => r.json()).then((c) => {
+    const free = c.payments === 'free';
+    prices.forEach((el) => { el.textContent = free ? 'Free' : '₹' + c.priceInr; });
+    document.querySelectorAll('[data-paid-only]').forEach((el) => { el.hidden = free; });
+    document.querySelectorAll('[data-free-only]').forEach((el) => { el.hidden = !free; });
+  }).catch(() => {});
 });

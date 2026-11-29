@@ -36,7 +36,8 @@
     <h1 class="marquee-type">A website they can count down to</h1>
     <p class="sub">Their photos, your words, and a curtain that stays shut until 12:00 AM on the big day. Make it in an evening, send it as one link.</p>
     <div class="ctas"><a class="btn btn-amber" href="/create">Make a gift. It's free to try</a><a class="btn btn-line" href="/demo" target="_blank" rel="noopener">Open the demo</a></div>
-    <p class="price-note">Pay <span data-price>₹299</span> only when you publish.</p>
+    <p class="price-note" data-paid-only>Pay <span data-price>₹299</span> only when you publish.</p>
+    <p class="price-note" data-free-only hidden>Free to make and publish, for now.</p>
   </div>
   <div class="stage-frame">
     <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>yourgift.link/g/sana-birthday</span></div>
@@ -65,7 +66,7 @@
     <h2 class="marquee-type">How it works</h2>
     <div class="steps">
       <div class="step"><span class="n">1</span><h3>Make it</h3><p>Add their name, photos and messages, and pick the date. The preview shows exactly what they'll see. Your work saves as you go.</p></div>
-      <div class="step"><span class="n">2</span><h3>Publish</h3><p>Choose their link and pay once with UPI, card or netbanking. We email you the link and a private link to keep editing.</p></div>
+      <div class="step"><span class="n">2</span><h3>Publish</h3><p>Choose their link<span data-paid-only> and pay once with UPI, card or netbanking</span>. We email you the link and a private link to keep editing.</p></div>
       <div class="step"><span class="n">3</span><h3>Send it</h3><p>Share it on WhatsApp whenever you like. Until midnight on their birthday, they only see the countdown.</p></div>
     </div>
   </div>
@@ -75,12 +76,12 @@
   <div class="wrap">
     <div>
       <h2 class="marquee-type">One ticket, one price</h2>
-      <p class="intro">No subscription. Building and previewing are free, so you only pay when it's ready.</p>
+      <p class="intro" data-paid-only>No subscription. Building and previewing are free, so you only pay when it's ready.</p><p class="intro" data-free-only hidden>Everything is free while we're getting started. Make one, publish it, send it.</p>
     </div>
     <div class="ticket">
       <span class="admit">Admit one birthday</span>
       <div class="amount" data-price>₹299</div>
-      <span class="once">one-time, per gift</span>
+      <span class="once" data-paid-only>one-time, per gift</span><span class="once" data-free-only hidden>for a limited time</span>
       <ul>
         <li>All seven sections, fully editable</li>
         <li>A countdown that unlocks at midnight in their time zone</li>
@@ -102,7 +103,7 @@
       <details><summary>Can I change things after I've paid?</summary><p>Yes. Use the private edit link we email you. Changes go live straight away, and you can even move the opening date.</p></details>
       <details><summary>Who can see it?</summary><p>Only people with the link. Gift pages are hidden from search engines, and you can delete a gift and all its photos at any time.</p></details>
       <details><summary>How long does it stay online?</summary><p>For a year after it opens. After that, the gift and its photos are deleted automatically.</p></details>
-      <details><summary>What if something goes wrong with my payment?</summary><p>If money was taken but your gift didn't publish, it's usually matched automatically within a few minutes. If not, email <a data-site-mail href="#">us</a> and we'll sort it out or refund you. See the <a href="/legal/refunds">refund policy</a>.</p></details>
+      <details data-paid-only><summary>What if something goes wrong with my payment?</summary><p>If money was taken but your gift didn't publish, it's usually matched automatically within a few minutes. If not, email <a data-site-mail href="#">us</a> and we'll sort it out or refund you. See the <a href="/legal/refunds">refund policy</a>.</p></details>
     </div>
   </div>
 </section>

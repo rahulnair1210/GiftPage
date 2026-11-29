@@ -16,6 +16,7 @@ export function config() {
     currency: 'INR',
     keepDays: parseInt(env('KEEP_DAYS', '365'), 10) || 365,     // paid gifts stay online this long after opening
     draftDays: parseInt(env('DRAFT_DAYS', '30'), 10) || 30,     // unpaid drafts are deleted after this much inactivity
+    freePublishing: env('FREE_PUBLISHING') === 'true',          // on: anyone can publish without paying (no Razorpay needed)
     testPayments: env('TEST_PAYMENTS') === 'true',              // fake checkout for local development ONLY
     razorpay: {
       keyId: env('RAZORPAY_KEY_ID'),

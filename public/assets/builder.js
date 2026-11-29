@@ -357,12 +357,13 @@ function renderTop(){
     pub.textContent='Share link'; pub.dataset.mode='share';
     live.hidden=false; live.href=meta.url; live.textContent=meta.url.replace(/^https?:\/\//,'');
   } else {
-    pub.textContent=`Publish · ${price}`; pub.dataset.mode='publish'; live.hidden=true;
+    pub.textContent=siteCfg.payments==='free'?'Publish':`Publish · ${price}`; pub.dataset.mode='publish'; live.hidden=true;
   }
   document.title=`${state.name.trim()||'Gift'} · ${siteCfg.brand}`;
 }
 
 /* ---------- publish ---------- */
+const goLabel=()=>siteCfg.payments==='free'?'Publish now':`Pay ₹${siteCfg.priceInr} and publish`;
 const slugify=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
 let slugTimer=null, slugOk=false;
 function openPublish(){
@@ -377,8 +378,11 @@ function openPublish(){
   $('#pub-email').value ||= meta.email||''; $('#pub-phone').value ||= meta.phone||'';
   $('#pub-host').textContent=location.host+'/g/';
   $('#pub-price').textContent=`₹${siteCfg.priceInr}`;
-  $('#pub-mode').textContent = siteCfg.payments==='test' ? 'Test mode: no real money is charged.' : siteCfg.payments==='off' ? "Payments aren't set up on this site yet." : 'Secure payment by Razorpay: UPI, cards, netbanking and wallets.';
-  $('#pub-error').textContent=''; $('#pub-go').disabled=false; $('#pub-go').textContent=`Pay ₹${siteCfg.priceInr} and publish`;
+  const free=siteCfg.payments==='free';
+  $('#pub-email-opt').hidden=!free; $('#pub-cost').hidden=free;
+  $('#pub-agree-refund').hidden=free;
+  $('#pub-mode').textContent = free ? 'Publishing is free right now.' : siteCfg.payments==='test' ? 'Test mode: no real money is charged.' : siteCfg.payments==='off' ? "Payments aren't set up on this site yet." : 'Secure payment by Razorpay: UPI, cards, netbanking and wallets.';
+  $('#pub-error').textContent=''; $('#pub-go').disabled=false; $('#pub-go').textContent=goLabel();
   d.showModal(); checkSlug();
 }
 function checkSlug(){
@@ -398,10 +402,12 @@ function checkSlug(){
     }catch(e){ el.textContent=e.message; el.className='slug-msg bad'; }
   },350);
 }
+/* RAZORPAY: load the checkout window (switched off; see server/payments.js)
 function loadRazorpay(){
   if(window.Razorpay) return Promise.resolve();
   return new Promise((res,rej)=>{ const sc=document.createElement('script'); sc.src='https://checkout.razorpay.com/v1/checkout.js'; sc.onload=res; sc.onerror=()=>rej(new Error("Couldn't load the payment window. Check your connection and try again.")); document.head.appendChild(sc); });
 }
+RAZORPAY */
 function testCheckout(order){
   return new Promise(resolve=>{
     const d=$('#dlg-test'); $('#test-amt').textContent=`₹${(order.amount/100).toFixed(0)}`;
@@ -410,6 +416,7 @@ function testCheckout(order){
     d.showModal();
   });
 }
+/* RAZORPAY: open the checkout window
 function razorpayCheckout(order){
   return new Promise((resolve,reject)=>{
     const rz=new window.Razorpay({
@@ -422,30 +429,32 @@ function razorpayCheckout(order){
     rz.open();
   });
 }
+RAZORPAY */
 async function publish(){
   const go=$('#pub-go'), err=$('#pub-error'); err.textContent='';
   const slug=slugify($('#pub-slug').value), email=$('#pub-email').value.trim(), phone=$('#pub-phone').value.trim();
   if(!state.name.trim()){ err.textContent='Add their name in Basics before publishing.'; return; }
   if(!slugOk){ err.textContent='Choose an available link name.'; $('#pub-slug').focus(); return; }
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ err.textContent='Enter your email so we can send you the links.'; $('#pub-email').focus(); return; }
+  if((siteCfg.payments!=='free'||email) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ err.textContent='Enter your email so we can send you the links.'; $('#pub-email').focus(); return; }
   if(!$('#pub-agree').checked){ err.textContent='Please accept the terms and refund policy.'; return; }
   go.disabled=true; go.textContent='Getting things ready…';
   try{
     dirty=true; await saveNow();
     const order=await api(`gifts/${session.id}/checkout`,{method:'POST',body:{slug,email,phone}});
     meta.email=email; meta.phone=phone;
+    if(order.published){ meta.status='paid'; meta.slug=order.slug; meta.url=order.url; remember(); renderTop(); $('#dlg-publish').close(); return showLive(order.url,true); }
     if(order.alreadyPaid){ $('#dlg-publish').close(); return showLive(order.url); }
     go.textContent='Waiting for payment…';
     let paid;
     if(order.mode==='test') paid=await testCheckout(order);
-    else { await loadRazorpay(); paid=await razorpayCheckout(order); }
-    if(!paid){ err.textContent=`Payment cancelled. Your link name is held for 20 minutes.`; go.disabled=false; go.textContent=`Pay ₹${siteCfg.priceInr} and publish`; return; }
+    else { /* RAZORPAY: await loadRazorpay(); paid=await razorpayCheckout(order); */ throw new Error('Payments are switched off on this site.'); }
+    if(!paid){ err.textContent=`Payment cancelled. Your link name is held for 20 minutes.`; go.disabled=false; go.textContent=goLabel(); return; }
     go.textContent='Confirming payment…';
     const v=await api(`gifts/${session.id}/verify`,{method:'POST',body:paid});
     meta.status='paid'; meta.slug=v.slug; meta.url=v.url; remember(); renderTop();
     $('#dlg-publish').close(); showLive(v.url,true);
   }catch(e){
-    err.textContent=e.message; go.disabled=false; go.textContent=`Pay ₹${siteCfg.priceInr} and publish`;
+    err.textContent=e.message; go.disabled=false; go.textContent=goLabel();
     if(e.data&&e.data.field==='slug'){ $('#pub-slug').focus(); checkSlug(); }
   }
 }

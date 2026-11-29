@@ -17,8 +17,10 @@ for (const f of ['.env.local', '.env']) {
 }
 const PORT = +(process.env.PORT || 3000);
 process.env.SITE_URL ||= `http://localhost:${PORT}`;
+process.env.GIFTPAGE_LOCAL = '1';
 const { handle } = await import('./server/router.js');
 const { config } = await import('./server/config.js');
+const { paymentMode } = await import('./server/payments.js');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain' };
@@ -64,5 +66,5 @@ http.createServer(async (req, res) => {
 }).listen(PORT, () => {
   const c = config();
   console.log(`\n  ${c.brand} running at http://localhost:${PORT}`);
-  console.log(`  storage: ${c.supabase.url ? 'Supabase' : 'local files in ' + c.dataDir}   payments: ${c.razorpay.keyId ? 'Razorpay' : c.testPayments ? 'TEST (no real money)' : 'off'}\n`);
+  console.log(`  storage: ${c.supabase.url ? 'Supabase' : 'local files in ' + c.dataDir}   payments: ${({ free: 'FREE (publishing costs nothing)', razorpay: 'Razorpay', test: 'TEST (no real money)', off: 'off' })[paymentMode(c)]}\n`);
 });

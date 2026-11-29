@@ -140,15 +140,25 @@ route('POST', 'gifts/:id/checkout', async (ctx, p) => {
   const slug = normalizeSlug(body.slug);
   const problem = slugProblem(slug);
   if (problem) fail(400, problem, { field: 'slug' });
-  if (!isEmail(body.email)) fail(400, 'Enter a valid email address so we can send you the links.', { field: 'email' });
+  const free = paymentMode(ctx.cfg) === 'free';
+  const email = String(body.email || '').trim();
+  if (free ? email && !isEmail(email) : !isEmail(email)) fail(400, 'Enter a valid email address so we can send you the links.', { field: 'email' });
   if (await ctx.store.slugTaken(slug, gift.id, Date.now() - PENDING_HOLD_MS)) fail(409, 'That link is already taken. Try another.', { field: 'slug' });
+  if (free) {
+    // Free publishing: no order, publish straight away.
+    await ctx.store.updateGift(gift.id, { pendingSlug: slug, email: email || null, phone: cleanPhone(body.phone), amount: 0, updatedAt: Date.now() });
+    let live = await ctx.store.getGift(gift.id);
+    live = await markPaid(ctx, live, { orderId: `free_${gift.id}`, paymentId: 'free' });
+    if (live.email && !live.emailedAt) await sendLiveEmail(ctx, live, ctx.request.headers.get('x-edit-key'));
+    return json({ mode: 'free', published: true, url: giftUrl(ctx.cfg, live.slug), slug: live.slug });
+  }
   const amountPaise = ctx.cfg.priceInr * 100;
   const order = await createOrder(ctx.cfg, { amountPaise, receipt: gift.id.slice(0, 36), notes: { gift_id: gift.id, slug } });
-  await ctx.store.updateGift(gift.id, { status: 'pending', pendingSlug: slug, email: body.email.trim(), phone: cleanPhone(body.phone), amount: amountPaise, orderId: order.id, updatedAt: Date.now() });
+  await ctx.store.updateGift(gift.id, { status: 'pending', pendingSlug: slug, email, phone: cleanPhone(body.phone), amount: amountPaise, orderId: order.id, updatedAt: Date.now() });
   return json({
     mode: paymentMode(ctx.cfg), orderId: order.id, amount: amountPaise, currency: 'INR', keyId: ctx.cfg.razorpay.keyId || null,
     name: ctx.cfg.brand, description: `Birthday gift page for ${gift.config?.name || 'someone special'}`, slug,
-    prefill: { email: body.email.trim(), contact: cleanPhone(body.phone) },
+    prefill: { email, contact: cleanPhone(body.phone) },
   });
 });
 route('POST', 'gifts/:id/verify', async (ctx, p) => {
@@ -170,6 +180,7 @@ route('POST', 'gifts/:id/email', async (ctx, p) => {
   return json({ ok: true });
 });
 
+/* RAZORPAY: webhook (switched off; see server/payments.js to turn payments back on)
 // Razorpay webhook: catches payments where the buyer closed the tab before we could confirm in the browser.
 route('POST', 'webhooks/razorpay', async (ctx) => {
   const raw = await ctx.request.text();
@@ -186,6 +197,7 @@ route('POST', 'webhooks/razorpay', async (ctx) => {
   }
   return json({ ok: true });
 });
+RAZORPAY */
 
 // ---------- the public gift ----------
 route('GET', 'view/:slug', async (ctx, p) => {

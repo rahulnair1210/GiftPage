@@ -58,7 +58,7 @@
       <p class="slug-msg" id="pub-slug-msg" aria-live="polite"></p>
     </div>
     <div class="field">
-      <label for="pub-email">Your email</label>
+      <label for="pub-email">Your email <span id="pub-email-opt" style="font-weight:400;color:var(--muted)" hidden>(optional)</span></label>
       <input class="inp" id="pub-email" type="email" autocomplete="email" placeholder="you@example.com">
       <p class="hint">We send the gift link and your private edit link here.</p>
     </div>
@@ -66,10 +66,10 @@
       <label for="pub-phone">Your phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
       <input class="inp" id="pub-phone" type="tel" autocomplete="tel" placeholder="+91">
     </div>
-    <label class="agree"><input type="checkbox" id="pub-agree"> <span>I agree to the <a href="/legal/terms" target="_blank">terms</a> and <a href="/legal/refunds" target="_blank">refund policy</a>, and I have permission to share these photos.</span></label>
+    <label class="agree"><input type="checkbox" id="pub-agree"> <span>I agree to the <a href="/legal/terms" target="_blank">terms</a><span id="pub-agree-refund"> and <a href="/legal/refunds" target="_blank">refund policy</a></span>, and I have permission to share these photos.</span></label>
     <button class="btn-dark pay-btn" id="pub-go">Pay and publish</button>
     <p class="err" id="pub-error" role="alert"></p>
-    <p class="fine"><span id="pub-mode"></span> One-time payment of <span id="pub-price"></span>.</p>
+    <p class="fine"><span id="pub-mode"></span><span id="pub-cost"> One-time payment of <span id="pub-price"></span>.</span></p>
   </div>
 </dialog>
 

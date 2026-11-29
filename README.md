@@ -117,6 +117,19 @@ The project also works on Vercel unchanged (`vercel.json` and `api/index.js`): i
 2. Make one real purchase in Razorpay test mode. For UPI, use `success@razorpay`; Razorpay's docs list test cards. Check that the gift publishes, the email arrives, and the countdown shows.
 3. Swap in your **live** Razorpay keys, add the same webhook in live mode, and redeploy.
 
+## Payments are switched off (free for now)
+
+Every gift publishes for free. Razorpay is never contacted, and its environment variables are ignored.
+- The builder's button says **Publish**, email is optional, and gifts go live instantly.
+- The landing page and terms say publishing is free.
+
+To start charging with Razorpay later:
+1. In `server/payments.js`, change `PAYMENTS_ENABLED = false` to `true`.
+2. Uncomment every block marked `RAZORPAY`, in `server/payments.js`, `server/router.js` (the webhook) and `public/assets/builder.js` (the checkout window). Each starts with `/* RAZORPAY` and ends with `RAZORPAY */`.
+3. Add your Razorpay keys and webhook (step 3b above), then redeploy.
+
+Gifts published while it was free stay live. (`FREE_PUBLISHING=true` also forces free mode once payments are back on, if you ever want to pause charging without touching code.)
+
 ## 4. Running the business
 
 - **Reports and takedowns**
