@@ -59,7 +59,7 @@ B.puzzle=function(){var z=G.puzzle||{},n=+z.size===4?4:3;
   return '<section id="s-puzzle" class="s-puzzle" aria-label="Photo puzzle"><div class="pz-sky" aria-hidden="true"><div class="pz-stars"></div><div class="pz-moon"><i></i><i></i><i></i></div></div>'+
     '<div class="pz-wrap"><div class="pz-head"><h2 class="display">'+t(z.title||'Put me back together')+'</h2><p class="pz-sub">Tap two pieces to swap them, or drag one onto another.</p></div>'+
     '<div class="pz-frame"><div class="pz-board" style="--n:'+n+'" role="group" aria-label="Photo puzzle, '+n+' by '+n+'"><div class="pz-full" aria-hidden="true"></div></div></div>'+
-    '<div class="pz-bar"><span class="pz-moves" aria-live="polite">0 moves</span><button class="pz-btn pz-peek" type="button">Peek</button><button class="pz-btn pz-help" type="button" hidden>Solve it for me</button></div>'+
+    '<div class="pz-bar"><span class="pz-moves" aria-live="polite">0 moves</span><button class="pz-btn pz-peek" type="button">Peek</button><button class="pz-btn pz-help" type="button" hidden>Solve it for me</button></div><p class="pz-gate" aria-hidden="true">\ud83d\udd12 Solve the puzzle to keep going</p>'+
     '<div class="pz-msg" aria-live="polite"><p class="pz-line hand">'+t(z.message)+'</p><p class="pz-sign">'+t(z.closing)+'</p><button class="pz-btn pz-again" type="button">Play again</button></div>'+candlesHTML()+'</div></section>'};
 I.puzzle=function(sec){
   var z=G.puzzle||{},n=+z.size===4?4:3,N=n*n,src=puzzleSrc(),board=sec.querySelector('.pz-board'),full=sec.querySelector('.pz-full');
@@ -90,7 +90,7 @@ I.puzzle=function(sec){
   function slotOf(el){return slots.indexOf(+el.dataset.p)}
   function tap(el){if(done)return;if(!sel){select(el);return}if(sel===el){select(null);return}var a=slotOf(sel),b2=slotOf(el);select(null);swapSlots(a,b2)}
   function check(){if(slots.every(function(v,i){return v===i}))solved()}
-  function solved(){done=true;select(null);help.hidden=true;board.classList.add('done');
+  function solved(){done=true;select(null);help.hidden=true;board.classList.add('done');document.body.classList.remove('pz-lock');
     pieces.forEach(function(el){el.disabled=true});
     setTimeout(function(){sec.classList.add('night');sec.dispatchEvent(new Event('pz-solved'))},450)}
   /* pointer: a short press is a tap; moving more than a few pixels drags the piece onto another */
@@ -114,6 +114,7 @@ I.puzzle=function(sec){
     (function step(){if(done)return;while(i<N&&slots[i]===i)i++;if(i>=N)return;var j=slots.indexOf(i);var t3=slots[i];slots[i]=slots[j];slots[j]=t3;place();setTimeout(function(){check();if(!done)step()},reduce?0:260)})()};
   sec.querySelector('.pz-again').onclick=function(){sec.dispatchEvent(new Event('pz-reset'));sec.classList.remove('night');board.classList.remove('done');done=false;moves=0;started=0;setMoves();
     pieces.forEach(function(el){el.disabled=false});setTimeout(function(){shuffle();place()},300)};
+  if(!G.preview){ try{scrollTo(0,0)}catch(e){} document.body.classList.add('pz-lock'); }   // can't scroll past the puzzle until it's solved
   shuffle();layout();setMoves();addEventListener('resize',layout);initCandles(sec)};
 
 /* ---- after the puzzle: blow out the candles (mic or tap), then a surprise photo ---- */

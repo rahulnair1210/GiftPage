@@ -316,3 +316,11 @@ button{font:inherit;cursor:pointer}
 @media (max-width:420px){.pz-cake{transform:scale(.85);transform-origin:50% 100%;margin-top:-20px}}
 .astro-layer.front{z-index:2}
 .astro-couple{transform-origin:50% 50%}
+
+/* keep the visitor on the puzzle until it's solved: hide everything below it, so there's nothing to scroll to.
+   The puzzle section keeps its natural height, so a tall board on a small phone still scrolls within itself. */
+body.pz-lock #gift > #s-puzzle ~ *{display:none !important}
+body.pz-lock{overscroll-behavior-y:contain}
+.pz-gate{display:none;margin-top:12px;font-size:.85rem;color:#7a6a86}
+body.pz-lock .pz-gate{display:block;animation:pzGate 2s ease-in-out infinite}
+@keyframes pzGate{0%,100%{opacity:.5}50%{opacity:1}}
