@@ -10,8 +10,8 @@ let builderKey = '';
 async function visitChecks(slug) {
   const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
   const pixel = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
-  const post = (ua, body) => fetch(`${base}/api/visit`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify(body) });
-  await post(iphone, { slug, event: 'view' });
+  const post = (ua, body, geo) => fetch(`${base}/api/visit`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua, ...(geo || {}) }, body: JSON.stringify(body) });
+  await post(iphone, { slug, event: 'view' }, { 'x-vercel-ip-city': 'Mumbai', 'x-vercel-ip-country-region': 'MH', 'x-vercel-ip-country': 'IN' });
   await post(iphone, { slug, event: 'view' });                                    // same device again: counted once
   await post(iphone, { slug, event: 'open' });
   await post(pixel, { slug, event: 'view', hints: { model: 'Pixel 9', platform: 'Android', platformVersion: '15.0.0' } });
@@ -22,7 +22,24 @@ async function visitChecks(slug) {
   ok(vl.status === 200 && v.length === 3, `visit log records 3 visits (${v.map((x) => x.event + ': ' + x.device).join(' | ')})`);
   ok(v.some((x) => x.device === 'iPhone' && x.os === 'iOS 18.1' && x.browser === 'Safari' && x.event === 'open'), 'visit log describes the iPhone and the gift being opened');
   ok(v.some((x) => x.device === 'Android phone (Pixel 9)' && x.os === 'Android 15'), 'visit log uses the phone model when the browser shares it');
+  ok(v.some((x) => x.location === 'Mumbai, MH, India' && x.country === 'India'), `visit log records approximate location (${v.map((x) => x.location).filter(Boolean).join('; ') || 'none'})`);
   ok((await call('GET', `gifts/${id}/visits`, { key: 'wrong' })).status === 404, 'only the creator can see the visit log');
+}
+// --- replies from the Gifts section ---
+async function replyChecks(slug) {
+  const r1 = await call('POST', 'respond', { body: { slug, choices: ['A gift off my wishlist', 'made-up option'], note: '  Can we do brunch?  ' } });
+  ok(r1.status === 200, 'birthday person can send a reply');
+  const r2 = await call('POST', 'respond', { body: { slug, choices: ['Yes, I’ll celebrate'] } });
+  ok(r2.status === 200, 'a reply with only ticked options works');
+  ok((await call('POST', 'respond', { body: { slug, choices: [], note: '   ' } })).status === 400, 'an empty reply is refused');
+  ok((await call('POST', 'respond', { body: { slug: "x' OR 1=1--", choices: ['x'] } })).status === 404, 'a reply to a junk link is refused');
+  const rl = await call('GET', `gifts/${id}/responses`, { key });
+  const rs = rl.data.responses || [];
+  ok(rl.status === 200 && rs.length === 2, `replies are recorded (${rs.length})`);
+  ok(rs.some((x) => x.note === 'Can we do brunch?' && x.choices.length === 1 && x.choices[0] === 'A gift off my wishlist'),
+    'a reply keeps the trimmed note and only options that match the gift');
+  ok(rs.every((x) => !x.choices.includes('made-up option')), 'made-up options are dropped from replies');
+  ok((await call('GET', `gifts/${id}/responses`, { key: 'wrong' })).status === 404, 'only the creator can read the replies');
 }
 async function call(method, path, { key, body, raw, type } = {}) {
   const headers = {};
@@ -64,6 +81,7 @@ ok(up.status === 201 && up.data.url, 'uploads a photo');
 ok((await call('POST', `gifts/${id}/photos`, { key, raw: true, body: Buffer.from('hello'), type: 'text/plain' })).status === 415, 'rejects non-images');
 
 const cfg = { name: 'Smoke Test', photos: [up.data.url, 'javascript:alert(1)', 'https://evil.example/x.jpg'], unlock: { date: iso(3), tz: 'Asia/Kolkata' },
+  gifts: { title: 'Your turn', items: ['A gift off my wishlist', 'Dinner, just us', 'Yes, I’ll celebrate'], allowText: true },
   chat: { contact: 'Sweet {name}', items: ['hi', '', 'happy birthday'] } };
 ok((await call('PUT', `gifts/${id}`, { key, body: { config: cfg } })).status === 200, 'autosave works');
 const got = await call('GET', `gifts/${id}`, { key });
@@ -84,6 +102,7 @@ if (freeMode) {
   ok((await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, unlock: { date: iso(-1), tz: 'Asia/Kolkata' } } } })).status === 200, 'can edit after publishing');
   ok((await call('GET', `view/${slug}`)).data.locked === false, 'opens once the date has started');
   await visitChecks(slug);
+  await replyChecks(slug);
 } else if (testMode) {
   const co = await call('POST', `gifts/${id}/checkout`, { key, body: { slug, email: 'buyer@example.com', phone: '+91 98765 43210' } });
   ok(co.status === 200 && co.data.orderId, 'checkout creates an order');
@@ -108,6 +127,7 @@ if (freeMode) {
 
   ok((await call('POST', 'report', { body: { slug, reason: 'Something else', details: 'smoke test' } })).status === 200, 'visitors can report a gift');
   await visitChecks(slug);
+  await replyChecks(slug);
 } else {
   console.log('  – payment steps skipped (real payments are configured)');
 }

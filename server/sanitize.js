@@ -1,6 +1,6 @@
 import { TIME_ZONES } from './time.js';
 
-const SECTIONS = ['curtain', 'puzzle', 'age', 'birthday', 'polaroids', 'sketchbook', 'galaxy', 'chat'];
+const SECTIONS = ['curtain', 'puzzle', 'age', 'birthday', 'polaroids', 'sketchbook', 'galaxy', 'gifts', 'chat'];
 const str = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '');
 const bool = (v, d = true) => (typeof v === 'boolean' ? v : d);
 const list = (v, max = 40, len = 300) => (Array.isArray(v) ? v.map((x) => str(x, len)).filter((x) => x.trim()).slice(0, max) : []);
@@ -19,7 +19,7 @@ export function sanitizeConfig(input, photoPrefix) {
   const okUrl = (u) => typeof u === 'string' && u.startsWith(photoPrefix) && /^[A-Za-z0-9\-._~:/%]+$/.test(u) && u.length < 500 ? u : '';
   const g = (k) => (c[k] && typeof c[k] === 'object' ? c[k] : {});
   const show = {};
-  SECTIONS.forEach((s) => { show[s] = bool(g('show')[s], s !== 'puzzle'); }); // gifts saved before the puzzle existed keep it off
+  SECTIONS.forEach((s) => { show[s] = bool(g('show')[s], s !== 'puzzle' && s !== 'gifts'); }); // gifts saved before these sections existed keep them off
   const sbPhotos = {};
   Object.entries(g('sketchbook').photos || {}).forEach(([k, v]) => { const i = parseInt(k, 10); const u = okUrl(v); if (i >= 0 && i < 24 && u) sbPhotos[i] = u; });
   const tz = TIME_ZONES.some((z) => z[0] === g('unlock').tz) ? g('unlock').tz : 'Asia/Kolkata';
@@ -39,6 +39,8 @@ export function sanitizeConfig(input, photoPrefix) {
     sketchbook: { title: str(g('sketchbook').title, 60), pages: [4, 6, 8, 10].includes(+g('sketchbook').pages) ? +g('sketchbook').pages : 6, cover: okUrl(g('sketchbook').cover), photos: sbPhotos, items: list(g('sketchbook').items, 20, 160) },
     galaxy: { title: str(g('galaxy').title, 80), shooting: bool(g('galaxy').shooting), items: list(g('galaxy').items, 30, 30),
       astroCount: int(g('galaxy').astroCount, 0, 2, 0), astroPhoto: okUrl(g('galaxy').astroPhoto), astroFaces: faces(g('galaxy').astroFaces) },
+    gifts: { title: str(g('gifts').title, 80), intro: str(g('gifts').intro, 300), items: list(g('gifts').items, 8, 80),
+      allowText: bool(g('gifts').allowText, true), textLabel: str(g('gifts').textLabel, 80), thanks: str(g('gifts').thanks, 200) },
     chat: { contact: str(g('chat').contact, 40), items: list(g('chat').items, 30, 300) },
   };
 }

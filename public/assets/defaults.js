@@ -9,7 +9,7 @@ function makeDefaults(daysAhead=7){
   name: 'Sana',
   photos: [],
   music: { src: '', name: '' },
-  show: { curtain:true, age:false, puzzle:true, birthday:true, polaroids:true, sketchbook:true, galaxy:true, chat:true },
+  show: { curtain:true, age:false, puzzle:true, birthday:true, polaroids:true, sketchbook:true, galaxy:true, gifts:true, chat:true },
   unlock:   { date: '', tz: 'Asia/Kolkata' },
   curtain:  { title: 'Now showing', subtitle: 'Dropping on {date}', ticker: 'Save the date', label: 'A little something for', button: 'Open your gift' },
   puzzle:   { title: 'Put me back together', size: 3, photo: '', message: 'Every piece of my life is better with you in it.', closing: 'Happy birthday, {name}',
@@ -21,6 +21,9 @@ function makeDefaults(daysAhead=7){
   polaroids:{ title: 'Proof you light up every room', flowers: true, butterflies: true, count: 7, items: ['that one summer','best day ever','us, obviously','golden hour','never growing up','my favourite human'] },
   sketchbook:{ title: '{name}’s sketchbook', pages: 6, cover: '', photos: {}, items: ['it would’ve been you','may the flowers remind us why the rain was so necessary','you make ordinary days feel like a holiday','stay a little weird','here’s to the next chapter','forever my favourite story'] },
   galaxy:   { title: 'Every version of {name}', shooting: true, astroCount: 2, astroPhoto: '', astroFaces: [{x:.35,y:.4,r:.12},{x:.65,y:.4,r:.12}], items: ['Baddie','Angel','Dreamgirl','Sweetheart','Icon','Stunner','Sunshine','Bestie','Queen','Firecracker','Cutie'] },
+  gifts:    { title: 'Your turn, {name}', intro: 'Tick anything you’d love, add your own idea, and let me know if you’re in to celebrate. It comes straight back to me 💛',
+              items: ['A little gift off my wishlist','A dinner or day out, just us','Surprise me — you know me best','Yes! I’m in to celebrate'],
+              allowText: true, textLabel: 'Anything else you want to add?', thanks: 'Got it — thank you! I can’t wait 💛' },
   chat:     { contact: 'Sweet {name}', items: ['Happpyyyyy birthday love','I wanted this one to be extra special','so I made you a little something','I hope it puts the biggest smile on your face 😊','Happpyyyy bday, {name} 🎂'] }
 };
   const d=new Date(); d.setDate(d.getDate()+daysAhead); base.unlock.date=isoDate(d);
@@ -62,6 +65,7 @@ function giftData(state, opts={}){
     polaroids: {...state.polaroids, items: clean(state.polaroids.items)},
     sketchbook:{...state.sketchbook, items: clean(state.sketchbook.items)},
     galaxy:    {...state.galaxy, items: clean(state.galaxy.items)},
+    gifts:     {...state.gifts, items: clean(state.gifts.items)},
     chat:      {...state.chat, items: clean(state.chat.items)},
     unlock: unlockInfoFor(state.unlock),
     preview: !!opts.preview,

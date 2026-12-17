@@ -81,6 +81,12 @@
   window.renderGift(d.gift, {
     onOpen: function () { logVisit('open'); },
     serverNow: d.serverNow,
+    onReply: async function (reply) {
+      var r = await fetch('/api/respond', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ slug: slug, choices: reply.choices, note: reply.note }) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    },
     loadFull: async function(){ var x = await load(); return x && !x.locked && x.gift ? x.gift : null; },
     footerHTML: d.private ? '' : ' · <a href="/">Made with ' + (window.SITE ? SITE.brand : 'Giftpage') + '</a> · <button class="report" type="button">Report</button>'
   });

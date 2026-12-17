@@ -418,8 +418,35 @@ I.chat=function(sec){var box=sec.querySelector('.msgs'),msgs=G.chat.items,run=0,
   onVisible(sec,function(v){if(v&&!started){started=true;play()}},.35);
   sec.querySelector('.compose button').onclick=play};
 
+/* ---- gifts: the birthday person ticks what they'd like, adds a note, and sends it back to the creator ---- */
+B.gifts=function(){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:['Surprise me']),h='';
+  labels.forEach(function(o,i){h+='<label class="gf-opt"><input type="checkbox" value="'+i+'"><span class="gf-box" aria-hidden="true"></span><span class="gf-txt">'+t(o)+'</span></label>'});
+  var note=z.allowText!==false?'<div class="gf-note"><label class="gf-nlabel" for="gf-note">'+t(z.textLabel||'Anything else you want to add?')+'</label><textarea id="gf-note" class="gf-area" rows="3" maxlength="500"></textarea></div>':'';
+  return '<section id="s-gifts" class="s-gifts" aria-label="Their reply"><div class="gf-wrap"><div class="gf-card">'+
+    '<div class="gf-ribbon" aria-hidden="true">🎁</div>'+
+    '<h2 class="display">'+t(z.title||'Your turn')+'</h2>'+
+    (z.intro?'<p class="gf-intro">'+t(z.intro)+'</p>':'')+
+    '<form class="gf-form"><div class="gf-opts">'+h+'</div>'+note+
+    '<button class="gf-send" type="submit">Send it back 💌</button><p class="gf-err" role="alert" hidden></p></form>'+
+    '<div class="gf-done" hidden><div class="gf-check" aria-hidden="true">✓</div><p class="gf-thanks hand"></p></div>'+
+    '</div></div></section>'};
+I.gifts=function(sec){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:['Surprise me']);
+  var form=sec.querySelector('.gf-form'),done=sec.querySelector('.gf-done'),err=sec.querySelector('.gf-err'),
+      btn=sec.querySelector('.gf-send'),area=sec.querySelector('.gf-area'),sent=false;
+  function finish(){sent=true;form.hidden=true;
+    done.querySelector('.gf-thanks').textContent=T(z.thanks||'Got it — thank you! 💛')||'Thank you!';done.hidden=false}
+  form.addEventListener('submit',function(e){e.preventDefault();if(sent)return;
+    var picked=[].slice.call(sec.querySelectorAll('.gf-opt input:checked')).map(function(c){return labels[+c.value]}).filter(Boolean);
+    var note=area?area.value.trim():'';
+    if(!picked.length&&!note){err.textContent='Tick at least one, or write a line.';err.hidden=false;return}
+    err.hidden=true;
+    if(G.preview||typeof opts.onReply!=='function'){finish();return}   // builder preview / downloaded gift: show the thank-you, send nothing
+    btn.disabled=true;btn.textContent='Sending…';
+    Promise.resolve(opts.onReply({choices:picked,note:note})).then(finish)
+      .catch(function(){btn.disabled=false;btn.textContent='Send it back 💌';err.textContent="Couldn't send — check your connection and try again.";err.hidden=false})});};
+
 /* ---- assemble (only once the doors are open, so nothing can be scrolled to early) ---- */
-var ORDER=['puzzle','age','birthday','polaroids','sketchbook','galaxy','chat'],app=document.getElementById('gift'),built=false;
+var ORDER=['puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'],app=document.getElementById('gift'),built=false;
 function build(){if(built)return;built=true;var html='';
   ORDER.forEach(function(id){if(G.show&&G.show[id]&&G[id])html+=B[id]()});
   html+='<footer class="foot"><span class="h">♥</span> '+t((G.birthday&&G.birthday.footer)||'Made for you')+(opts.footerHTML||'')+'</footer>';

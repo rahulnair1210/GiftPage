@@ -320,6 +320,32 @@ route('GET', 'gifts/:id/visits', async (ctx, p) => {
   return json({ visits, error });
 });
 
+// ---------- replies: what the birthday person sends back from the Gifts section ----------
+route('POST', 'respond', async (ctx) => {
+  const body = await readJson(ctx.request, 4000);
+  const slug = normalizeSlug(body.slug);
+  if (!isSlug(slug)) fail(404, "We couldn't find that gift.");
+  const gift = await ctx.store.getBySlug(slug);
+  if (!gift || gift.status !== 'paid') fail(404, "We couldn't find that gift.");
+  const options = (gift.config?.gifts?.items || []);
+  // keep only choices that match one of the gift's own options, so nothing arbitrary is stored and shown back
+  const picked = Array.isArray(body.choices) ? body.choices.map((c) => String(c)).filter((c) => options.includes(c)).slice(0, 8) : [];
+  const note = String(body.note || '').trim().slice(0, 500);
+  if (!picked.length && !note.trim()) fail(400, 'Tick at least one option, or write a line.');
+  try {
+    if ((await ctx.store.countResponses(gift.id)) >= 1000) return json({ ok: true }); // cap per gift
+    await ctx.store.addResponse({ giftId: gift.id, choices: picked, note, at: Date.now() });
+  } catch (e) { console.error('Reply not saved:', e.message); fail(503, "We couldn't send that just now. Please try again."); }
+  return json({ ok: true });
+});
+route('GET', 'gifts/:id/responses', async (ctx, p) => {
+  const gift = await ownGift(ctx, p.id);
+  let responses = [], error = null;
+  try { responses = await ctx.store.listResponses(gift.id); }
+  catch (e) { error = /does not exist|relation|schema cache/i.test(e.message) ? 'Replies need one setup step: run supabase/responses.sql in the Supabase SQL Editor.' : e.message; }
+  return json({ responses, error });
+});
+
 route('POST', 'report', async (ctx) => {
   const body = await readJson(ctx.request, 4000);
   const slug = normalizeSlug(body.slug);

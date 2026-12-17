@@ -20,10 +20,14 @@ const SCHEMA = {
                extra:'sketchPhotos', list:{label:'Quotes',add:'Add quote',offset:null,hint:'One quote is written on each page, in order. If there are more pages than quotes, they repeat.'} },
   galaxy:    { label:'Photo galaxy', title:'Photo galaxy', desc:'Photo cards on a sphere in space, each with a nickname. They drag to spin it and tap a card to open it.',
                fields:[{k:'title',label:'Heading'},{k:'shooting',label:'Shooting stars in the background',type:'check'}], extra:'astro', list:{label:'Cards',add:'Add card',offset:0} },
+  gifts:     { label:'Gifts', title:'Their reply', desc:'A little form at the end: the birthday person ticks what they’d like, adds a note and sends it back to you. Their replies show up in the Replies tab once the gift is live.',
+               fields:[{k:'title',label:'Heading'},{k:'intro',label:'Line under the heading',type:'textarea'},{k:'allowText',label:'Include a free-text box',type:'check'},{k:'textLabel',label:'Label above the free-text box'},{k:'thanks',label:'Thank-you message after they send'}],
+               list:{label:'Options to tick',add:'Add option',offset:null,max:8,hint:'They can tick any of these. Mix gift ideas with a “yes, I’ll celebrate” line if you like — up to 8.'},
+               hint:'Replies come to you only, in the Replies tab — nothing is emailed to anyone.' },
   chat:      { label:'Chat', title:'Chat', desc:'A phone that receives your messages one by one, with typing dots in between.',
                fields:[{k:'contact',label:'Contact name'}], list:{label:'Messages',add:'Add message',offset:null} }
 };
-const ORDER = ['basics','curtain','puzzle','age','birthday','polaroids','sketchbook','galaxy','chat'];
+const ORDER = ['basics','curtain','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'];
 
 let state = makeDefaults();
 let active = 'basics';
@@ -77,14 +81,14 @@ addEventListener('resize',fitPhone);
 
 /* ---------- editor UI ---------- */
 function renderTabs(){
-  if(active==='visits'&&meta.status!=='paid') active='basics';
+  if((active==='visits'||active==='replies')&&meta.status!=='paid') active='basics';
   $('#tabs').innerHTML = ORDER.map(id=>{
     const off = id!=='basics' && !state.show[id];
     return `<button class="tab" role="tab" data-id="${id}" aria-selected="${id===active}">${off?'<span class="off" title="Hidden"></span>':''}${SCHEMA[id].label}</button>`;
-  }).join('') + (meta.status==='paid' ? `<button class="tab tab-visits" role="tab" data-id="visits" aria-selected="${active==='visits'}">Visits</button>` : '');
+  }).join('') + (meta.status==='paid' ? `<button class="tab tab-visits" role="tab" data-id="visits" aria-selected="${active==='visits'}">Visits</button><button class="tab tab-visits" role="tab" data-id="replies" aria-selected="${active==='replies'}">Replies</button>` : '');
   $('#tabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
     active=b.dataset.id; renderTabs(); renderPanel();
-    if(active!=='basics'&&active!=='visits') postGoto(active);
+    if(active!=='basics'&&active!=='visits'&&active!=='replies') postGoto(active);
   });
   const sel=$('#jump');
   sel.innerHTML = ORDER.filter(id=>id!=='basics'&&state.show[id]).map(id=>`<option value="${id}">${SCHEMA[id].label}</option>`).join('');
@@ -388,6 +392,7 @@ function wireSlots(p){
 
 function renderPanel(){
   if(active==='visits') return renderVisits();
+  if(active==='replies') return renderReplies();
   const S=SCHEMA[active], p=$('#panel');
   let h = `<div class="p-head"><h2>${S.title}</h2>`;
   if(active!=='basics') h += `<button class="toggle" role="switch" aria-checked="${state.show[active]}" id="shown"><span class="sw"></span>${state.show[active]?'Shown':'Hidden'}</button>`;
@@ -416,7 +421,7 @@ function renderPanel(){
       const items=state[active].items;
       h += `<span class="flabel">${S.list.label}</span>`;
       h += items.map((v,i)=>`<div class="list-row" ${S.list.offset===null?'style="grid-template-columns:1fr 30px"':''}>${S.list.offset!==null?`<img src="${photoAt(i+S.list.offset)}" alt="">`:''}<input class="inp" data-item="${i}" value="${esc(v)}" aria-label="${S.list.label} ${i+1}"><button class="icon-btn" data-del="${i}" aria-label="Remove ${i+1}">×</button></div>`).join('');
-      h += `<button class="add-btn" id="add-item">+ ${S.list.add}</button>`;
+      if(!(S.list.max&&items.length>=S.list.max)) h += `<button class="add-btn" id="add-item">+ ${S.list.add}</button>`;
       if(S.list.hint) h+=`<p class="hint">${S.list.hint}</p>`;
       else if(S.list.offset!==null) h+=`<p class="hint">Each one uses the next photo from Basics.</p>`;
     }
@@ -644,6 +649,42 @@ async function renderVisits(){
     const rows=[['time','event','device','system','browser','approx location','country'],...v.map(x=>[new Date(x.at).toISOString(),x.event==='open'?'opened gift':'opened link',x.device,x.os,x.browser,x.location,x.country])];
     const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
     const a=document.createElement('a'); a.href=url; a.download=`visits-${meta.slug||'gift'}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  };
+}
+
+/* ---------- Replies: what the birthday person sent back from the Gifts section ---------- */
+let repliesData=null;
+async function renderReplies(){
+  const p=$('#panel');
+  const head=`<div class="p-head"><h2>Replies</h2><button class="ghost-btn" id="r-refresh" type="button">Refresh</button></div>
+    <p class="p-desc">What ${esc(state.name.trim()||'they')} sent back from the Gifts section — the options they ticked and anything they wrote. Only you see these.</p>`;
+  if(!repliesData){ p.innerHTML=head+`<p class="hint">Loading…</p>`; }
+  try{ repliesData=await api(`gifts/${session.id}/responses`); }catch(e){ repliesData={responses:[],error:e.message}; }
+  if(active!=='replies') return;
+  const r=repliesData.responses||[];
+  const tally={};
+  r.forEach(x=>(x.choices||[]).forEach(c=>{tally[c]=(tally[c]||0)+1}));
+  const top=Object.entries(tally).sort((a,b)=>b[1]-a[1]);
+  let h=head;
+  if(repliesData.error) h+=`<p class="empty-note">${esc(repliesData.error)}</p>`;
+  if(r.length){
+    h+=`<div class="v-stats two"><div><b>${r.length}</b><span>repl${r.length===1?'y':'ies'}</span></div><div><b>${r.filter(x=>x.note&&x.note.trim()).length}</b><span>with a note</span></div></div>`;
+    if(top.length) h+=`<span class="flabel">Most wanted</span><div class="r-tally">${top.map(([c,n])=>`<span class="r-chip"><b>${n}</b> ${esc(c)}</span>`).join('')}</div>`;
+    h+=`<button class="ghost-btn" id="r-csv" type="button" style="margin:4px 0 14px">Download as CSV</button>`;
+    h+=`<ol class="r-list">${r.map(x=>`<li class="r-item">
+      <time title="${esc(new Date(x.at).toString())}">${esc(visitTime(x.at))} · ${ago(x.at)}</time>
+      ${(x.choices&&x.choices.length)?`<div class="r-picks">${x.choices.map(c=>`<span class="r-pick">${esc(c)}</span>`).join('')}</div>`:''}
+      ${x.note&&x.note.trim()?`<p class="r-note">“${esc(x.note.trim())}”</p>`:(!x.choices||!x.choices.length)?`<p class="r-note r-empty">No details</p>`:''}
+    </li>`).join('')}</ol>`;
+  } else if(!repliesData.error) h+=`<p class="empty-note">No replies yet. When ${esc(state.name.trim()||'they')} ticks a few boxes and sends them back, they’ll show up here.</p>`;
+  h+=`<p class="hint" style="margin-top:14px">Anyone who opens the link can reply, so keep it light. Replies are stored with your gift and removed when the gift is deleted.</p>`;
+  p.innerHTML=h;
+  $('#r-refresh').onclick=()=>renderReplies();
+  const csv=$('#r-csv'); if(csv) csv.onclick=()=>{
+    const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
+    const rows=[['time','ticked','note'],...r.map(x=>[new Date(x.at).toISOString(),(x.choices||[]).join(' | '),x.note||''])];
+    const url=URL.createObjectURL(new Blob([rows.map(w=>w.map(q).join(',')).join('\n')],{type:'text/csv'}));
+    const a=document.createElement('a'); a.href=url; a.download=`replies-${meta.slug||'gift'}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
   };
 }
 

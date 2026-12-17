@@ -208,3 +208,16 @@ dialog::backdrop{background:rgba(24,12,20,.45);backdrop-filter:blur(3px)}
 .v-item time small{display:block;color:var(--muted);font-size:11px}
 
 .v-loc{display:block;font-size:12px;color:#2f7d4f;margin-top:1px}
+
+/* ---- Replies tab ---- */
+.v-stats.two{grid-template-columns:repeat(2,1fr)}
+.r-tally{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.r-chip{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12.5px}
+.r-chip b{color:var(--marigold-ink);font-family:'Bricolage Grotesque',sans-serif;margin-right:3px}
+.r-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+.r-item{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.r-item time{display:block;font-size:11.5px;color:var(--muted);margin-bottom:7px}
+.r-picks{display:flex;flex-wrap:wrap;gap:5px}
+.r-pick{background:#FFFBF2;border:1px solid #F4D79A;border-radius:8px;padding:3px 9px;font-size:12.5px}
+.r-note{margin-top:7px;font-size:13.5px;line-height:1.45;color:var(--ink)}
+.r-note.r-empty{color:var(--muted);font-style:italic}
