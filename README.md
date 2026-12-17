@@ -17,6 +17,7 @@ Sell personalised birthday websites. People build a gift for free, pay once to p
 - Builder with autosave, photo uploads, a private edit link, and a "Your gifts" list per device.
 - Publishing: buyers pick their link name, pay with Razorpay (UPI, cards, netbanking, wallets) and get the link by email.
 - A photo puzzle: solving it turns the sky to night and reveals your message. A "Solve it for me" button appears if they get stuck.
+- A background song: buyers upload an MP3 or M4A (up to 15 MB). It starts when the gift is opened, plays across every section, loops, and has a pause button.
 - A real lock. Before the opening time the server sends only the countdown. Photos and messages are released after midnight in the chosen time zone, so changing a phone's clock does nothing.
 - Edits after publishing go live immediately. Buyers can delete a gift and all its photos.
 - A Razorpay webhook publishes gifts even if the buyer closes the tab mid-payment.
@@ -117,6 +118,26 @@ The project also works on Vercel unchanged (`vercel.json` and `api/index.js`): i
 2. Make one real purchase in Razorpay test mode. For UPI, use `success@razorpay`; Razorpay's docs list test cards. Check that the gift publishes, the email arrives, and the countdown shows.
 3. Swap in your **live** Razorpay keys, add the same webhook in live mode, and redeploy.
 
+## Private mode (only gift links are public)
+
+Set **`PRIVATE_SITE=true`** and **`BUILDER_PASSWORD=<something long>`** in Netlify, then redeploy.
+- **Home page and `/demo`** show a plain "Private" page with no links (done at build time by `scripts/build.mjs`, which writes `public/_redirects`).
+- **`/create`** asks for the password. The server refuses to create, edit or publish gifts without it, so the builder can't be used by calling the API directly either. Each device asks once; changing the password logs every device out.
+- **Gift pages** drop the "Made with" and "Report" links, and the "wrong link" page has no buttons.
+- `/api/health` shows `"site": "private (builder needs the password)"`.
+
+Run the tests against a private site with `BUILDER_PASSWORD=... npm test`. To go public again (for example when you start selling), delete `PRIVATE_SITE` and redeploy.
+
+## Background songs: one-time Supabase step
+
+Songs are stored in the same `gift-photos` bucket. If you set up Supabase **before** songs were added, run `supabase/music.sql` once (SQL Editor → New query → paste → Run). It lets the bucket accept audio files up to 15 MB. `/api/health` shows `"music":"ok"` when it's done.
+
+Songs upload from the buyer's browser straight to Supabase through a one-time link, so large files don't pass through Netlify.
+
+Picking a song in the builder only loads it in the browser as a **demo**: you can play it, set its volume and hear it in the preview. It's uploaded only when you press **Save song**, so trying songs doesn't use up storage. The volume slider is only in the builder; it sets the volume the song plays at in the gift.
+
+**Storage limit.** Before every upload (photos and songs), the server checks how much the bucket already holds and refuses the upload if it would go past `STORAGE_LIMIT_MB` (default 1000, matching Supabase's 1 GB free plan). `/api/health` shows current use, for example `"storage": "84 MB of 1000 MB used (8%)"`. The check needs the `gift_storage_used` function from `supabase/music.sql`; without it, uploads still work but aren't checked. If you upgrade Supabase, raise `STORAGE_LIMIT_MB` in Netlify (and add it to `SECRETS_SCAN_OMIT_KEYS`).
+
 ## Payments are switched off (free for now)
 
 Every gift publishes for free. Razorpay is never contacted, and its environment variables are ignored.
@@ -146,6 +167,12 @@ Gifts published while it was free stay live. (`FREE_PUBLISHING=true` also forces
   - Netlify's free plan has monthly usage limits, and function calls count towards them. Check the usage page as sales grow, and upgrade before you hit the limit.
   - Supabase can pause idle free projects. Move to its paid plan once you're selling.
   - Check each provider's current terms and pricing.
+
+## Security notes
+
+- **SQL injection:** there is no hand-written SQL in the app. Every database call goes through Supabase's query builder, which sends values as data, never as SQL. Gift ids must be UUIDs and link names must be `a-z 0-9 -` before anything is sent to the database, at both the API and the storage layer. `npm test` sends injection payloads (`' OR '1'='1`, `DROP TABLE`, filter tricks, path traversal, broken `%` encoding) and checks they're refused cleanly.
+- **Database access:** row level security is on with no policies, so the public key can't read anything; only the server, with the secret key, can. The `gift_storage_used` function takes only the bucket name and can be called only by the server.
+- **Scripts in content:** names and messages are shown as text, never as HTML, and photo and song addresses must point at your own storage.
 
 ## 5. Good to know
 

@@ -51,21 +51,21 @@
   function page(title, text, action){ main.innerHTML = '<section class="vmsg"><div><h1>'+title+'</h1><p>'+text+'</p>'+(action||'')+'</div></section>'; }
   async function load(){
     var r = await fetch('/api/view/' + encodeURIComponent(slug), { cache: 'no-store' });
-    if (r.status === 404) return { error: 'not_found' };
-    if (r.status === 410) return { error: 'removed' };
+    if (r.status === 404) return Object.assign({ error: 'not_found' }, await r.json().catch(() => ({})));
+    if (r.status === 410) return Object.assign({ error: 'removed' }, await r.json().catch(() => ({})));
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }
   var d;
   try { d = await load(); }
   catch (e) { return page('Lost the signal', "We couldn't load this gift. Check your connection and try again.", '<button onclick="location.reload()">Try again</button>'); }
-  if (d.error === 'not_found') return page('No show tonight', "There's no gift at this link. Check that you copied the whole link.", '<a href="/">Make your own</a>');
-  if (d.error === 'removed') return page('This page was taken down', 'The gift at this link is no longer available.', '<a href="/">Go to the home page</a>');
+  if (d.error === 'not_found') return page('No show tonight', "There's no gift at this link. Check that you copied the whole link.", d.private ? '' : '<a href="/">Make your own</a>');
+  if (d.error === 'removed') return page('This page was taken down', 'The gift at this link is no longer available.', d.private ? '' : '<a href="/">Go to the home page</a>');
   main.innerHTML = '';
   window.renderGift(d.gift, {
     serverNow: d.serverNow,
     loadFull: async function(){ var x = await load(); return x && !x.locked && x.gift ? x.gift : null; },
-    footerHTML: ' · <a href="/">Made with ' + (window.SITE ? SITE.brand : 'Giftpage') + '</a> · <button class="report" type="button">Report</button>'
+    footerHTML: d.private ? '' : ' · <a href="/">Made with ' + (window.SITE ? SITE.brand : 'Giftpage') + '</a> · <button class="report" type="button">Report</button>'
   });
   var dlg = document.getElementById('dlg-report');
   document.addEventListener('click', function(e){ if (e.target.closest('.report')) dlg.showModal(); });

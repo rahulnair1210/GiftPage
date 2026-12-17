@@ -8,6 +8,7 @@ function makeDefaults(daysAhead=7){
   const base = {
   name: 'Sana',
   photos: [],
+  music: { src: '', name: '' },
   show: { curtain:true, age:false, puzzle:true, birthday:true, polaroids:true, sketchbook:true, galaxy:true, chat:true },
   unlock:   { date: '', tz: 'Asia/Kolkata' },
   curtain:  { title: 'Now showing', subtitle: 'Dropping on {date}', ticker: 'Save the date', label: 'A little something for', button: 'Open your gift' },
@@ -54,6 +55,7 @@ function giftData(state, opts={}){
   return {
     name: (state.name||'').trim() || 'you',
     photos: state.photos,
+    music: state.music,
     show: state.show,
     curtain: state.curtain, age: state.age, puzzle: state.puzzle, birthday: state.birthday,
     polaroids: {...state.polaroids, items: clean(state.polaroids.items)},

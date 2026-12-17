@@ -43,7 +43,9 @@ const unlockNote = () => unlockNoteFor(state.unlock);
 /* ---------- preview document (iframe srcdoc resolves /gift/... against this page) ---------- */
 const ASSET_V = '1';
 function previewDoc(opts={}){
-  const json = JSON.stringify(giftData(state, opts)).replace(/</g,'\\u003c');
+  const data = giftData(state, opts);
+  if(songDraft) data.music = { src: songDraft.url, name: songDraft.name, volume: songVolume() };   // demo song, preview only
+  const json = JSON.stringify(data).replace(/</g,'\\u003c');
   const close = '</' + 'script>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Preview</title>`+
     `<link href="${FONTS}" rel="stylesheet"><link rel="stylesheet" href="/gift/gift.css?v=${ASSET_V}"></head>`+
@@ -99,6 +101,125 @@ function fieldHTML(sec,f){
     ? `<textarea class="inp" id="${id}" data-sec="${sec}" data-k="${f.k}">${esc(v)}</textarea>`
     : `<input class="inp" id="${id}" data-sec="${sec}" data-k="${f.k}" type="${f.type==='number'?'number':'text'}" ${f.type==='number'?`min="${f.min||1}" max="${f.max||120}"`:''} value="${esc(v)}">`;
   return `<div class="field"><label for="${id}">${f.label}</label>${input}</div>`;
+}
+
+/* ---------- background song ----------
+   Picking a song only loads it in this browser (a "demo"): you can listen, set the volume and hear it in
+   the preview. Nothing is uploaded to storage until "Save song", so trying songs doesn't use up space. */
+const SONG_TYPES={'audio/mpeg':1,'audio/mp3':1,'audio/mp4':1,'audio/x-m4a':1,'audio/aac':1,'audio/ogg':1,'audio/webm':1};
+const songType=f=>f.type||({mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg'})[(f.name.split('.').pop()||'').toLowerCase()]||'';
+let songBusy=null;    // {pct,name} while uploading
+let songDraft=null;   // {file,url,name} picked but not saved
+const edAudio=new Audio(); edAudio.loop=true; edAudio.preload='metadata';
+const songVolume=()=>{ const v=+(state.music&&state.music.volume); return v>0?Math.min(1,v):0.85; };
+const fmtTime=t=>!isFinite(t)?'0:00':`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const fmtSize=b=>b<1048576?`${Math.max(1,Math.round(b/1024))} KB`:`${(b/1048576).toFixed(1)} MB`;
+const edWanted=()=>songDraft?songDraft.url:(state.music&&state.music.src)||'';
+function edSync(){
+  const btn=document.getElementById('ed-play'), tm=document.getElementById('ed-time'), bar=document.querySelector('#ed-seek');
+  if(btn){ const on=!edAudio.paused; btn.textContent=on?'❚❚':'▶'; btn.setAttribute('aria-label',on?'Pause':'Play'); }
+  if(tm) tm.textContent=`${fmtTime(edAudio.currentTime)} / ${fmtTime(edAudio.duration)}`;
+  if(bar&&isFinite(edAudio.duration)&&!bar.matches(':active')) bar.value=Math.round(edAudio.currentTime/edAudio.duration*1000)||0;
+}
+['play','pause','timeupdate','loadedmetadata','ended'].forEach(ev=>edAudio.addEventListener(ev,edSync));
+function edToggle(){
+  const want=edWanted(); if(!want) return;
+  if(!edAudio.paused){ edAudio.pause(); return; }
+  if(edAudio.src!==want){ edAudio.src=want; }
+  edAudio.volume=songVolume();
+  edAudio.play().catch(()=>toast("This browser couldn't play that file. Try an MP3.",true));
+}
+function songControls(){
+  const vol=Math.round(songVolume()*100);
+  return `<div class="ed-player">
+      <button class="ed-btn" id="ed-play" type="button" aria-label="Play">▶</button>
+      <input type="range" id="ed-seek" min="0" max="1000" value="0" aria-label="Position in the song">
+      <span class="ed-time" id="ed-time">0:00 / 0:00</span>
+    </div>
+    <div class="ed-vol"><label for="ed-vol">Volume</label><span aria-hidden="true">🔈</span><input type="range" id="ed-vol" min="5" max="100" step="5" value="${vol}"><span aria-hidden="true">🔊</span><output id="ed-vol-out">${vol}%</output></div>`;
+}
+function songHTML(){
+  const m=state.music||{};
+  let h=`<div class="song-box"><span class="flabel">Background song</span>`;
+  if(songBusy) h+=`<div class="song-up"><div class="bar"><i style="width:${songBusy.pct}%"></i></div><small>Saving ${esc(songBusy.name)} · ${songBusy.pct}%</small></div>`;
+  else if(songDraft) h+=`<div class="song-row draft"><span class="song-ic" aria-hidden="true">♪</span><div class="song-meta"><span>${esc(songDraft.name)}</span><small><b class="demo-tag">Demo</b> ${fmtSize(songDraft.file.size)} · not saved yet</small></div><button class="icon-btn" id="song-discard" aria-label="Discard this song">×</button></div>
+      ${songControls()}
+      <p class="hint">Only you can hear this. Play it with ▶ here, or hear it in the gift: press “Preview · skip” in the preview, then the ♪ button. Nothing is uploaded until you save.</p>
+      <div class="song-actions"><button class="btn-dark" id="song-save" type="button">Save song</button><button class="ghost-btn" id="song-discard2" type="button">Discard</button>
+      <label class="link-btn song-change"><input type="file" id="song-file" accept="audio/*,.mp3,.m4a" hidden>Try a different song</label></div>`;
+  else if(m.src) h+=`<div class="song-row"><span class="song-ic" aria-hidden="true">♪</span><div class="song-meta"><span>${esc(m.name||'Your song')}</span><small>Saved · plays on repeat once they open the gift</small></div><button class="icon-btn" id="song-rm" aria-label="Remove the song">×</button></div>
+      ${songControls()}
+      <label class="link-btn song-change"><input type="file" id="song-file" accept="audio/*,.mp3,.m4a" hidden>Change song</label>`;
+  else h+=`<label class="drop song-drop" id="song-drop"><input type="file" id="song-file" accept="audio/*,.mp3,.m4a" hidden><strong>♪ Add a song</strong><br>MP3 or M4A, up to 15 MB. You can listen before saving.</label>`;
+  h+=`<p class="hint">It starts when they press “Open your gift”, keeps playing through every section, and starts again from the beginning when it ends. They can pause it with the ♪ button; the volume slider is only here for you. Only use a song you're allowed to share.</p></div>`;
+  return h;
+}
+function pickSong(f){
+  if(!f) return;
+  const type=songType(f);
+  if(!SONG_TYPES[type]){ toast('Use an MP3 or M4A song file.',true); return; }
+  if(f.size>15*1024*1024){ toast(`That song is ${fmtSize(f.size)}. The limit is 15 MB.`,true); return; }
+  dropDraft();
+  songDraft={file:f,type,url:URL.createObjectURL(f),name:f.name.replace(/\.[a-z0-9]+$/i,'')};
+  edAudio.pause(); edAudio.src=songDraft.url; edAudio.volume=songVolume();
+  renderPanel(); refresh(true);
+  edAudio.play().catch(()=>{});   // start the demo straight away (the file pick counts as a tap)
+}
+function dropDraft(){
+  if(!songDraft) return;
+  if(edAudio.src===songDraft.url){ edAudio.pause(); edAudio.removeAttribute('src'); edAudio.load(); }
+  URL.revokeObjectURL(songDraft.url); songDraft=null;
+}
+function wireSong(p){
+  const file=p.querySelector('#song-file'); if(file) file.onchange=()=>pickSong(file.files[0]);
+  const drop=p.querySelector('#song-drop');
+  if(drop){ ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+    ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+    drop.addEventListener('drop',e=>pickSong(e.dataTransfer.files[0])); }
+  const play=p.querySelector('#ed-play'); if(play) play.onclick=edToggle;
+  const seek=p.querySelector('#ed-seek'); if(seek) seek.oninput=()=>{ if(isFinite(edAudio.duration)) edAudio.currentTime=seek.value/1000*edAudio.duration; };
+  const vol=p.querySelector('#ed-vol');
+  if(vol) vol.oninput=()=>{ const v=+vol.value/100; state.music=state.music||{src:'',name:''}; state.music.volume=v; edAudio.volume=v;
+    p.querySelector('#ed-vol-out').textContent=`${vol.value}%`; scheduleSave(); };
+  if(vol) vol.onchange=()=>refresh(true);
+  const save=p.querySelector('#song-save'); if(save) save.onclick=saveSong;
+  p.querySelectorAll('#song-discard,#song-discard2').forEach(b=>b.onclick=()=>{ dropDraft(); renderPanel(); refresh(true); });
+  const rm=p.querySelector('#song-rm');
+  if(rm) rm.onclick=()=>{ if(!confirm('Remove the song from this gift?')) return; if(edAudio.src===state.music.src){ edAudio.pause(); edAudio.removeAttribute('src'); }
+    state.music={src:'',name:'',volume:state.music.volume}; renderPanel(); refresh(true); };
+  edSync();
+}
+function putWithProgress(url,body,headers,onPct){
+  return new Promise((res,rej)=>{
+    const x=new XMLHttpRequest(); x.open('PUT',url);
+    for(const k in headers) x.setRequestHeader(k,headers[k]);
+    x.upload.onprogress=e=>{ if(e.lengthComputable) onPct(Math.round(e.loaded/e.total*100)); };
+    x.onload=()=>{ if(x.status>=200&&x.status<300) res(); else {
+      let msg=''; try{ const j=JSON.parse(x.responseText); msg=j.message||j.error||''; }catch{}
+      rej(new Error(/mime|type/i.test(msg)?'Storage refused the song file type. The site owner needs to run supabase/music.sql.':/size|large|exceed|quota/i.test(msg)?'That song is too large for the storage limits.':`The song didn't upload (${x.status}${msg?': '+msg:''}).`)); } };
+    x.onerror=()=>rej(new Error("The song didn't upload. Check your connection and try again."));
+    x.send(body);
+  });
+}
+/* "Save song": the server checks storage space first, then the song goes to storage and onto the gift. */
+async function saveSong(){
+  if(!songDraft) return;
+  const d=songDraft;
+  songBusy={pct:0,name:d.file.name}; renderPanel();
+  try{
+    await ensureGift();
+    const up=await api(`gifts/${session.id}/music-upload`,{method:'POST',body:{type:d.type,size:d.file.size,name:d.file.name}});
+    await putWithProgress(up.uploadUrl,d.file,up.headers,pct=>{ songBusy.pct=pct; const b=document.querySelector('.song-up i'), s=document.querySelector('.song-up small'); if(b) b.style.width=pct+'%'; if(s) s.textContent=`Saving ${d.file.name} · ${pct}%`; });
+    state.music={src:up.url,name:d.name,volume:songVolume()};
+    const wasPlaying=!edAudio.paused&&edAudio.src===d.url;
+    songDraft=null;
+    if(!wasPlaying) URL.revokeObjectURL(d.url);   // a playing demo keeps going; it switches to the saved copy on next play
+    songBusy=null; renderPanel(); refresh(true); await saveNow();
+    toast('Song saved to the gift.');
+  }catch(e){
+    songBusy=null; renderPanel();   // the demo stays, so they can try again
+    toast(e.message||'The song could not be saved.',true);
+  }
 }
 
 /* ---------- puzzle photo ---------- */
@@ -189,6 +310,7 @@ function renderPanel(){
     if(!state.photos.length) h += `<p class="empty-note">Placeholder images are showing. Add 10 or more photos of them for the best result.</p>`;
     h += `<div class="photos">${state.photos.map((src,i)=>`<div class="ph"><img src="${src}" alt="Photo ${i+1}"><span class="n">${i+1}</span><button data-rm="${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('')}</div>`;
     h += `<label class="drop" id="drop"><input type="file" id="file" accept="image/*" multiple hidden><strong>Add photos</strong><br>or drop them here</label><p class="hint">Photos are reused in order across sections. Up to ${siteCfg.maxPhotos||80} per gift.</p>`;
+    h += songHTML();
     if(session) h += `<div class="danger-zone"><button class="link-btn danger" id="delete-gift">Delete this gift</button><p class="hint">Removes the gift, its link and every photo for good.${meta.status==='paid'?' The link will stop working. This does not refund the payment.':''}</p></div>`;
   } else {
     let half=[];
@@ -225,6 +347,7 @@ function wirePanel(){
   p.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{ state[active].items.splice(+el.dataset.del,1); renderPanel(); refresh(); });
   const add=$('#add-item'); if(add) add.onclick=()=>{ state[active].items.push(''); renderPanel(); const ins=p.querySelectorAll('[data-item]'); ins[ins.length-1]?.focus(); };
   const nm=$('#f-name'); if(nm) nm.oninput=()=>{ state.name=nm.value; renderTabs(); renderTop(); refresh(); };
+  wireSong(p);
   const del=$('#delete-gift'); if(del) del.onclick=async()=>{
     if(!confirm(`Delete this gift for ${state.name.trim()||'them'}? This can't be undone.`)) return;
     try{ await api(`gifts/${session.id}`,{method:'DELETE'}); forget(session.id); dirty=false; location.href='/create'; }catch(e){ toast(e.message,true); }
@@ -281,8 +404,44 @@ let lastSaveError='';
 let booted=false, saveTimer=null, saving=false, saveAgain=false, dirty=false;
 let siteCfg={priceInr:299, payments:'off', brand:'Giftpage'};
 
-async function api(path,{method='GET',body,headers={},raw=false}={}){
+/* ---------- private site: builder password ---------- */
+const BKEY='giftpage:builder';
+const builderKey=()=>{ try{ return localStorage.getItem(BKEY)||''; }catch{ return ''; } };
+let loginWait=null;
+function askPassword(msg){
+  if(loginWait) return loginWait;
+  loginWait=new Promise(resolve=>{
+    const d=$('#dlg-login'), inp=$('#login-pass'), err=$('#login-err'), go=$('#login-go');
+    err.textContent=msg||''; inp.value=''; d.showModal(); setTimeout(()=>inp.focus(),50);
+    d.oncancel=e=>e.preventDefault();          // can't close it without the password
+    $('#login-form').onsubmit=async e=>{
+      e.preventDefault(); err.textContent=''; go.disabled=true; go.textContent='Checking…';
+      try{
+        const r=await fetch('/api/builder-login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:inp.value})});
+        const j=await r.json().catch(()=>({}));
+        if(!r.ok) throw new Error(j.error||"That password isn't right.");
+        try{ if(j.token) localStorage.setItem(BKEY,j.token); }catch{}
+        d.close(); loginWait=null; resolve();
+      }catch(x){ err.textContent=x.message; inp.select(); }
+      go.disabled=false; go.textContent='Unlock';
+    };
+  });
+  return loginWait;
+}
+async function api(path,opts={}){
+  try{ return await apiOnce(path,opts); }
+  catch(e){
+    if(e.status===401&&e.data&&e.data.needLogin){
+      try{ localStorage.removeItem(BKEY); }catch{}
+      await askPassword(builderKey()?'':'Your session ended. Enter the builder password again.');
+      return apiOnce(path,opts);
+    }
+    throw e;
+  }
+}
+async function apiOnce(path,{method='GET',body,headers={},raw=false}={}){
   const h={...headers}; if(session) h['x-edit-key']=session.key;
+  const bk=builderKey(); if(bk) h['x-builder-key']=bk;
   let b=body; if(body!==undefined&&!raw){ h['content-type']='application/json'; b=JSON.stringify(body); }
   let r; try{ r=await fetch('/api/'+path,{method,headers:h,body:b}); }catch(e){ throw new Error("You seem to be offline. We'll keep trying."); }
   const data=await r.json().catch(()=>({}));
@@ -324,7 +483,7 @@ async function saveNow(){
     saving=false; if(saveAgain){ saveAgain=false; saveNow(); }
   }
 }
-addEventListener('beforeunload',e=>{ if(dirty||saving){ e.preventDefault(); e.returnValue=''; } });
+addEventListener('beforeunload',e=>{ if(dirty||saving||songDraft||songBusy){ e.preventDefault(); e.returnValue=''; } });
 
 /* ---------- "Your gifts" (kept on this device) ---------- */
 const MINE='giftpage:gifts';
@@ -497,10 +656,12 @@ function mergeDefaults(cfg){
     else if(v!==undefined) s[k]=v;
   }
   s.sketchbook.photos=s.sketchbook.photos||{};
+  s.music={src:'',name:'',volume:0.85,...(s.music||{})};
   return s;
 }
 async function boot(){
   try{ siteCfg={...siteCfg,...await api('config')}; }catch{}
+  if(siteCfg.private&&!builderKey()) await askPassword();
   const q=new URLSearchParams(location.search), id=q.get('id'), key=q.get('key');
   if(id&&key){
     session={id,key};

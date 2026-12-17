@@ -57,6 +57,7 @@ http.createServer(async (req, res) => {
       if (f.startsWith(dir) && fs.existsSync(f)) return sendFile(res, f);
     }
     if (/^\/g\/[^/]+\/?$/.test(url.pathname)) return sendFile(res, path.join(root, 'public/view.html'));
+    if (process.env.PRIVATE_SITE === 'true' && /^\/(index\.html|demo(\.html)?)?$/.test(url.pathname)) return sendFile(res, path.join(root, 'public/private.html'));
     const f = staticFile(url.pathname === '/' ? '/index.html' : url.pathname);
     if (f) return sendFile(res, f);
     sendFile(res, path.join(root, 'public/404.html'), 404);

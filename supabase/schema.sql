@@ -40,5 +40,19 @@ alter table public.reports enable row level security;
 
 -- Public bucket for gift photos. File names are random, and the server only reveals URLs after a gift opens.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('gift-photos', 'gift-photos', true, 3000000, array['image/jpeg','image/png','image/webp'])
+values ('gift-photos', 'gift-photos', true, 15728640, array['image/jpeg','image/png','image/webp','audio/mpeg','audio/mp4','audio/x-m4a','audio/aac','audio/ogg','audio/webm'])
 on conflict (id) do nothing;
+
+-- Lets the server check how much storage is used before accepting an upload.
+create or replace function public.gift_storage_used(p_bucket text default 'gift-photos')
+returns bigint
+language sql
+security definer
+set search_path = ''
+as $$
+  select coalesce(sum((metadata->>'size')::bigint), 0)::bigint
+  from storage.objects
+  where bucket_id = p_bucket;
+$$;
+revoke all on function public.gift_storage_used(text) from public, anon, authenticated;
+grant execute on function public.gift_storage_used(text) to service_role;

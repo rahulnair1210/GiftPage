@@ -325,6 +325,36 @@ var U=G.unlock,lockAt=0;
 if(U&&U.date){if(U.local){var q=U.date.split('-');lockAt=new Date(+q[0],+q[1]-1,+q[2],0,0,0).getTime()}else lockAt=U.at||0}
 function isLocked(){return lockAt>0&&now()<lockAt}
 
+/* ---- background song: starts on the visitor's first tap, plays across every section, loops forever ---- */
+/* a 0.1s silent clip played inside the tap "unlocks" audio on phones, so the song can start after a network wait */
+var SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+var song=null,songBtn=null,songWanted=false;
+function songSrc(){return G.music&&G.music.src}
+function primeSong(){ /* call inside a tap */
+  if(!song){song=new Audio();song.loop=true;song.preload='auto';song.setAttribute('playsinline','')}
+  if(!song.src||song.src===SILENT){song.src=SILENT;var p=song.play();if(p&&p.catch)p.catch(function(){})}}
+function fade(to,ms){if(!song)return;var from=song.volume,t0=performance.now();
+  (function f(n){var k=Math.min(1,(n-t0)/ms);try{song.volume=from+(to-from)*k}catch(e){}if(k<1)requestAnimationFrame(f)})(t0)}
+function setSongUI(){if(!songBtn)return;var on=song&&!song.paused&&song.src!==SILENT;
+  songBtn.classList.toggle('on',!!on);songBtn.setAttribute('aria-pressed',on?'true':'false');
+  songBtn.setAttribute('aria-label',on?'Pause the music':'Play the music');songBtn.title=on?'Pause the music':'Play the music'}
+function startSong(){var src=songSrc();if(!src)return;songWanted=true;primeSong();
+  if(song.src!==src&&song.currentSrc!==src){song.src=src;song.loop=true}
+  try{song.volume=0}catch(e){}
+  var p=song.play();
+  if(p&&p.then)p.then(function(){fade((G.music&&+G.music.volume>0)?Math.min(1,+G.music.volume):.85,1800);setSongUI()}).catch(function(){
+    /* the browser still blocked it: the next tap anywhere starts it */
+    songBtn&&songBtn.classList.add('nudge');
+    var once=function(){document.removeEventListener('pointerdown',once,true);if(songWanted)startSong()};
+    document.addEventListener('pointerdown',once,true)});
+  else setSongUI()}
+function makeSongButton(){if(songBtn||!songSrc())return;
+  songBtn=document.createElement('button');songBtn.type='button';songBtn.className='song-btn';
+  songBtn.innerHTML='<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="note" aria-hidden="true">♪</span>';
+  songBtn.onclick=function(e){e.stopPropagation();songBtn.classList.remove('nudge');
+    if(song&&!song.paused&&song.src!==SILENT){songWanted=false;song.pause();setSongUI()}else startSong()};
+  document.body.appendChild(songBtn);setSongUI()}
+
 /* ---- curtain ---- */
 var cur=null,iv=null;
 function openCurtain(instant){build();clearInterval(iv);if(!cur)return;var c=cur;cur=null;document.body.classList.remove('locked');
@@ -336,12 +366,13 @@ function ready(stage,justOpened){var sub=cur.querySelector('.sub');sub.innerHTML
   stage.innerHTML=(justOpened?'<p class="doors-open">The doors are open</p>':'')+'<button class="go">'+t(G.curtain.button)+'</button>';
   var go=stage.querySelector('.go');
   go.onclick=async function(){
+    if(!G.preview)primeSong();   /* inside the tap, before any waiting */
     /* hosted gifts: the server only hands over photos and messages once the doors are open */
     if(opts.loadFull&&!G.complete){go.disabled=true;go.textContent='Opening…';var full=null;
       for(var i=0;i<6&&!full;i++){try{full=await opts.loadFull()}catch(e){}if(!full)await new Promise(function(r){setTimeout(r,2000)})}
       if(!full){go.disabled=false;go.textContent='Try again';return}
       for(var k in full)G[k]=full[k];G.complete=true}
-    openCurtain(false)}}
+    openCurtain(false);makeSongButton();if(!G.preview)startSong()}}
 function countdown(stage){
   stage.setAttribute('role','timer');
   stage.innerHTML='<div class="days" aria-hidden="true"></div><p class="lbl" aria-hidden="true">Days to curtain</p><div class="units" aria-hidden="true"><div class="unit"><b></b><small>Hrs</small></div><div class="unit"><b></b><small>Min</small></div><div class="unit"><b></b><small>Sec</small></div></div><p class="doors">Doors open at midnight, '+esc(U.zone||'')+'</p>';
@@ -363,18 +394,21 @@ function makeCurtain(){
     (G.preview?'<button class="pv" title="Only you see this in the builder">Preview · skip</button>':'')+
     '<div class="cmsg"><div class="title"><span class="spark" aria-hidden="true">✦</span><h2>'+t(G.curtain.title)+'</h2><span class="spark" aria-hidden="true">✦</span></div><p class="sub">'+t(G.curtain.subtitle)+'</p><div class="stage"></div></div>';
   document.body.appendChild(cur);document.body.classList.add('locked');
-  if(G.preview)cur.querySelector('.pv').onclick=function(){openCurtain(false)};
+  if(G.preview)cur.querySelector('.pv').onclick=function(){openCurtain(false);makeSongButton()};
   var stage=cur.querySelector('.stage');if(locked)countdown(stage);else ready(stage,false)}
 
-if(G.startAt&&G.complete!==false){build();requestAnimationFrame(function(){goto(G.startAt,false)})}
+if(G.startAt&&G.complete!==false){build();requestAnimationFrame(function(){goto(G.startAt,false)});makeSongButton()}
 else if((G.show&&G.show.curtain)||isLocked()||G.complete===false)makeCurtain();
-else build();
+else{build();makeSongButton();
+  /* no curtain to press: the first tap anywhere starts the song */
+  if(!G.preview&&songSrc()){var first=function(){document.removeEventListener('pointerdown',first,true);document.removeEventListener('keydown',first,true);startSong()};
+    document.addEventListener('pointerdown',first,true);document.addEventListener('keydown',first,true);songBtn&&songBtn.classList.add('nudge')}}
 
 /* the builder can jump around the preview; a downloaded gift ignores this */
 if(G.preview)addEventListener('message',function(e){
   if(!e.data||!e.data.goto)return;
   /* "go to the curtain" brings it back down, so the Curtain tab always shows the curtain */
   if(e.data.goto==='curtain'){scrollTo(0,0);if(!cur)makeCurtain();return}
-  openCurtain(true);goto(e.data.goto,true)});
+  openCurtain(true);makeSongButton();goto(e.data.goto,true)});
 };
 })();

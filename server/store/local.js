@@ -35,8 +35,18 @@ export function createLocalStore(cfg) {
       fs.writeFileSync(path.join(uploads, giftId, name), buf);
       return { url: prefix + giftId + '/' + name, path: giftId + '/' + name };
     },
+    /** A one-time upload address for large files (the song). Locally it's our own dev endpoint. */
+    async signedUpload(giftId, ext) {
+      const name = crypto.randomBytes(9).toString('base64url') + '.' + ext;
+      return { uploadUrl: `${cfg.siteUrl}/api/local-upload/${giftId}/${name}`, url: prefix + giftId + '/' + name, path: giftId + '/' + name, headers: {} };
+    },
+    async writeUpload(giftId, name, buf) {
+      fs.mkdirSync(path.join(uploads, giftId), { recursive: true });
+      fs.writeFileSync(path.join(uploads, giftId, path.basename(name)), buf);
+    },
     async deletePhotos(paths) { for (const p of paths) { try { fs.unlinkSync(path.join(uploads, p)); } catch {} } },
     async deleteGift(id) {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return; // never let an odd id reach the file system
       const db = load(); delete db.gifts[id]; save(db);
       fs.rmSync(path.join(uploads, id), { recursive: true, force: true });
     },
@@ -44,6 +54,13 @@ export function createLocalStore(cfg) {
       return all().filter((g) => (g.status !== 'paid' && g.updatedAt < draftCutoff) || (g.status === 'paid' && g.expiresAt && g.expiresAt < now)).map((g) => g.id);
     },
     async addReport(r) { const db = load(); db.reports.push(r); save(db); },
+    /** Bytes stored by all gifts (local development: size of the uploads folder). */
+    async usage() {
+      let total = 0;
+      const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else total += fs.statSync(f).size; } };
+      try { walk(uploads); } catch {}
+      return total;
+    },
     async check() { return { database: 'ok (local files)', photos: 'ok (local files)' }; },
     async listReports() { return load().reports.slice(-200).reverse(); },
   };

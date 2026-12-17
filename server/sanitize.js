@@ -23,6 +23,7 @@ export function sanitizeConfig(input, photoPrefix) {
   return {
     name: str(c.name, 60),
     photos: (Array.isArray(c.photos) ? c.photos : []).map(okUrl).filter(Boolean).slice(0, 80),
+    music: { src: okUrl(g('music').src), name: str(g('music').name, 120), volume: Math.min(1, Math.max(0.05, Number.isFinite(+g('music').volume) && g('music').volume !== '' && g('music').volume != null ? +g('music').volume : 0.85)) },
     show,
     unlock: { date, tz },
     curtain: { title: str(g('curtain').title, 60), subtitle: str(g('curtain').subtitle, 120), ticker: str(g('curtain').ticker, 40), label: str(g('curtain').label, 80), button: str(g('curtain').button, 40) },
@@ -38,5 +39,5 @@ export function sanitizeConfig(input, photoPrefix) {
 
 /** Every storage URL a config points at, so deleted photos can be cleaned up. */
 export function photosIn(cfg) {
-  return [...(cfg.photos || []), cfg.sketchbook?.cover, cfg.puzzle?.photo, ...Object.values(cfg.sketchbook?.photos || {})].filter(Boolean);
+  return [...(cfg.photos || []), cfg.sketchbook?.cover, cfg.puzzle?.photo, cfg.music?.src, ...Object.values(cfg.sketchbook?.photos || {})].filter(Boolean);
 }

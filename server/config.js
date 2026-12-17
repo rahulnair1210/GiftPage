@@ -14,6 +14,9 @@ export function config() {
     brand: env('BRAND_NAME', 'Giftpage'),
     priceInr: Math.max(1, parseInt(env('PRICE_INR', '299'), 10) || 299),
     currency: 'INR',
+    privateSite: env('PRIVATE_SITE') === 'true',                // hide the home page and demo; the builder needs BUILDER_PASSWORD
+    builderPassword: env('BUILDER_PASSWORD'),
+    storageLimitMb: Math.max(10, parseInt(env('STORAGE_LIMIT_MB', '1000'), 10) || 1000), // Supabase free plan includes 1 GB
     keepDays: parseInt(env('KEEP_DAYS', '365'), 10) || 365,     // paid gifts stay online this long after opening
     draftDays: parseInt(env('DRAFT_DAYS', '30'), 10) || 30,     // unpaid drafts are deleted after this much inactivity
     freePublishing: env('FREE_PUBLISHING') === 'true',          // on: anyone can publish without paying (no Razorpay needed)
@@ -33,6 +36,6 @@ export function config() {
     adminToken: env('ADMIN_TOKEN'),
     cronSecret: env('CRON_SECRET'),
     dataDir: env('DATA_DIR', '.data'),
-    limits: { maxPhotos: 80, maxUploadBytes: 2_500_000, maxConfigBytes: 300_000 },
+    limits: { maxPhotos: 80, maxUploadBytes: 2_500_000, maxConfigBytes: 300_000, maxSongBytes: 15 * 1024 * 1024 },
   };
 }

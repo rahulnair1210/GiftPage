@@ -42,3 +42,11 @@ export async function readJson(request, maxBytes) {
 export const isEmail = (s) => typeof s === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) && s.length < 200;
 export const cleanPhone = (s) => String(s || '').replace(/[^\d+]/g, '').slice(0, 16);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- input validation (checked before anything reaches the database or the disk) ----------
+/** Gift ids are server-made UUIDs. Anything else is rejected outright. */
+export const isId = (s) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
+/** Link names: lowercase letters, digits and single dashes, 3–40 characters (what normalizeSlug produces). */
+export const isSlug = (s) => typeof s === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) && s.length >= 3 && s.length <= 40;
+/** decodeURIComponent that returns null instead of throwing on a malformed link. */
+export function safeDecode(s) { try { return decodeURIComponent(s); } catch { return null; } }

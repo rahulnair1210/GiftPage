@@ -5,8 +5,10 @@
 const base = (process.env.SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
 let passed = 0, failed = 0;
 const ok = (cond, label, extra) => { if (cond) { passed++; console.log('  ✓', label); } else { failed++; console.log('  ✗', label, extra ?? ''); } };
+let builderKey = '';
 async function call(method, path, { key, body, raw, type } = {}) {
   const headers = {};
+  if (builderKey) headers['x-builder-key'] = builderKey;
   if (key) headers['x-edit-key'] = key;
   if (body !== undefined && !raw) headers['content-type'] = 'application/json';
   if (type) headers['content-type'] = type;
@@ -20,6 +22,16 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 console.log(`\nTesting ${base}\n`);
 const health = await call('GET', 'health');
 ok(health.status === 200, `server is up (store: ${health.data.store}, payments: ${health.data.payments})`);
+if (String(health.data.site || '').startsWith('private')) {
+  const pw = process.env.BUILDER_PASSWORD;
+  if (!pw) { console.log('  This site is private: run with BUILDER_PASSWORD=... npm test'); process.exit(1); }
+  const anon = await call('POST', 'gifts', { body: { config: {} } });
+  ok(anon.status === 401, 'private site: creating a gift without the password is refused');
+  ok((await call('POST', 'builder-login', { body: { password: 'wrong-' + pw } })).status === 401, 'private site: wrong password is refused');
+  const login = await call('POST', 'builder-login', { body: { password: pw } });
+  ok(login.status === 200 && login.data.token, 'private site: the builder password works');
+  builderKey = login.data.token;
+}
 const testMode = health.data.payments === 'test';
 const freeMode = health.data.payments === 'free';
 
@@ -79,6 +91,24 @@ if (freeMode) {
 } else {
   console.log('  – payment steps skipped (real payments are configured)');
 }
+
+// --- injection and malformed input: must be rejected cleanly (never a 500), and change nothing ---
+const attacks = ["x' OR '1'='1", "1; DROP TABLE gifts;--", "../../etc/passwd", "x,or(status.eq.paid)"];
+const statuses = [];
+for (const a of attacks) {
+  statuses.push((await call('GET', `gifts/${encodeURIComponent(a)}`, { key })).status);
+  statuses.push((await call('PUT', `gifts/${encodeURIComponent(a)}`, { key, body: { config: {} } })).status);
+  statuses.push((await call('GET', `view/${encodeURIComponent(a)}`)).status);
+}
+ok(statuses.every((st) => st === 404), 'SQL-injection style ids and links are refused with 404', statuses.join(','));
+const badEnc = [(await call('GET', 'view/%E0%A4%A')).status, (await call('GET', 'slugs/%E0%A4%A')).status];
+ok(badEnc.every((st) => st < 500), 'malformed links are refused cleanly, not with a server error', badEnc.join(','));
+ok((await call('POST', 'report', { body: { slug: "x'; DROP TABLE reports;--", reason: "' OR 1=1 --" } })).status < 500, 'report with SQL in it is stored as plain text or refused');
+ok((await call('GET', `gifts/${id}`, { key })).status === 200, 'the gift is still there after all the attacks');
+const xss = await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, name: '<img src=x onerror=alert(1)>', photos: ['javascript:alert(1)'] } } });
+const xg = await call('GET', `gifts/${id}`, { key });
+ok(xss.status === 200 && xg.data.gift.config.photos.length === 0, 'script URLs in photos are dropped');
+await call('PUT', `gifts/${id}`, { key, body: { config: cfg } });
 
 ok((await call('GET', 'cron/cleanup')).status === 401, 'clean-up job refuses requests without the secret');
 ok((await call('DELETE', `gifts/${id}`, { key })).status === 200, 'owner can delete the gift');

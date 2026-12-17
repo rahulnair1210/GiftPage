@@ -97,6 +97,17 @@
   </div>
 </dialog>
 
+<dialog id="dlg-login" aria-labelledby="login-title">
+  <form class="dlg" id="login-form">
+    <h2 id="login-title">Builder password</h2>
+    <p class="lead">This builder is private. Enter your password to make or edit gifts.</p>
+    <div class="field"><label for="login-pass">Password</label><input class="inp" id="login-pass" type="password" autocomplete="current-password" required></div>
+    <button class="btn-dark pay-btn" id="login-go" type="submit">Unlock</button>
+    <p class="err" id="login-err" role="alert"></p>
+    <p class="fine">You only need to do this once on each device.</p>
+  </form>
+</dialog>
+
 <div id="toasts" aria-live="polite"></div>
 
 <script src="/gift/gift.js?v=1"></script>

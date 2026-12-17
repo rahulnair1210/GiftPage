@@ -1,7 +1,7 @@
 // One web-standard handler for every /api route. Used by api/index.js on Vercel and by dev-server.js locally.
 import { config } from './config.js';
 import { getStore } from './store/index.js';
-import { HttpError, fail, json, newId, newKey, sha256, safeEqual, readJson, normalizeSlug, slugProblem, isEmail, cleanPhone } from './util.js';
+import { HttpError, fail, json, newId, newKey, sha256, safeEqual, hmacHex, readJson, normalizeSlug, slugProblem, isEmail, cleanPhone, isId, isSlug, safeDecode } from './util.js';
 import { sanitizeConfig, photosIn } from './sanitize.js';
 import { unlockInfo } from './time.js';
 import { paymentMode, createOrder, verifyCheckout, verifyWebhook } from './payments.js';
@@ -13,8 +13,37 @@ const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'we
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
 
+// ---------- storage space ----------
+let usageCache = { at: 0, bytes: null };
+const mb = (b) => (b / 1048576).toFixed(b < 10485760 ? 1 : 0);
+/** Refuses an upload that would take total storage past STORAGE_LIMIT_MB. Fails open if usage can't be measured. */
+async function ensureSpace(ctx, size) {
+  const limit = ctx.cfg.storageLimitMb * 1048576;
+  if (Date.now() - usageCache.at > 60_000 || usageCache.bytes == null) {
+    let bytes = null;
+    try { bytes = await ctx.store.usage(); } catch (e) { console.error('Storage usage check failed', e); }
+    usageCache = { at: Date.now(), bytes };
+  }
+  if (usageCache.bytes == null) return;
+  if (usageCache.bytes + size > limit) {
+    console.error(`Storage full: ${mb(usageCache.bytes)} MB used of ${ctx.cfg.storageLimitMb} MB`);
+    fail(507, `There isn't enough storage space left for this upload (${mb(usageCache.bytes)} MB of ${ctx.cfg.storageLimitMb} MB used). Please contact the site owner.`);
+  }
+  usageCache.bytes += size; // count it straight away so quick back-to-back uploads add up
+}
+
 // ---------- helpers ----------
+// ---------- private site: only someone with BUILDER_PASSWORD can create or edit gifts ----------
+const builderToken = (cfg) => hmacHex(cfg.builderPassword, 'giftpage-builder-v1'); // changes if the password changes
+function requireBuilder(ctx) {
+  if (!ctx.cfg.privateSite) return;
+  if (!ctx.cfg.builderPassword) fail(503, 'This site is private but BUILDER_PASSWORD is not set. Add it in Netlify and redeploy.');
+  const got = ctx.request.headers.get('x-builder-key') || '';
+  if (!got || !safeEqual(got, builderToken(ctx.cfg))) fail(401, 'Enter the builder password to continue.', { needLogin: true });
+}
 async function ownGift(ctx, id) {
+  requireBuilder(ctx);
+  if (!isId(id)) fail(404, "We couldn't find that gift, or the edit link is incomplete."); // never send a malformed id to the database
   const gift = await ctx.store.getGift(id);
   const key = ctx.request.headers.get('x-edit-key') || '';
   if (!gift || !key || !safeEqual(sha256(key), gift.editKeyHash)) fail(404, "We couldn't find that gift, or the edit link is incomplete.");
@@ -65,16 +94,31 @@ route('GET', 'health', async (ctx) => {
   let checks;
   try { checks = await ctx.store.check(); } catch (e) { checks = { database: String(e.message || e), photos: 'not checked' }; }
   const ok = checks.database.startsWith('ok') && checks.photos.startsWith('ok');
-  return json({ ok, store: ctx.store.kind, payments: paymentMode(ctx.cfg), ...checks }, ok ? 200 : 500);
+  let storage = 'not measured';
+  try {
+    const used = await ctx.store.usage();
+    storage = used == null ? 'Run supabase/music.sql to turn on the storage check.' : `${mb(used)} MB of ${ctx.cfg.storageLimitMb} MB used (${Math.round(used / (ctx.cfg.storageLimitMb * 1048576) * 100)}%)`;
+  } catch {}
+  const site = !ctx.cfg.privateSite ? 'public' : ctx.cfg.builderPassword ? 'private (builder needs the password)' : 'private, but BUILDER_PASSWORD is not set, so nobody can use the builder';
+  return json({ ok, store: ctx.store.kind, payments: paymentMode(ctx.cfg), site, ...checks, storage }, ok ? 200 : 500);
 });
 route('GET', 'config', async (ctx) => json({
   brand: ctx.cfg.brand, priceInr: ctx.cfg.priceInr, currency: ctx.cfg.currency,
   payments: paymentMode(ctx.cfg), razorpayKeyId: paymentMode(ctx.cfg) === 'razorpay' ? ctx.cfg.razorpay.keyId : null,
-  photoPrefix: ctx.store.photoPrefix, maxPhotos: ctx.cfg.limits.maxPhotos,
+  photoPrefix: ctx.store.photoPrefix, maxPhotos: ctx.cfg.limits.maxPhotos, private: ctx.cfg.privateSite,
 }));
 
 // ---------- drafts ----------
+route('POST', 'builder-login', async (ctx) => {
+  if (!ctx.cfg.privateSite) return json({ ok: true, token: null });
+  if (!ctx.cfg.builderPassword) fail(503, 'This site is private but BUILDER_PASSWORD is not set. Add it in Netlify and redeploy.');
+  const body = await readJson(ctx.request, 1000);
+  await new Promise((r) => setTimeout(r, 400)); // slows down guessing
+  if (!safeEqual(String(body.password || ''), ctx.cfg.builderPassword)) fail(401, "That password isn't right.", { needLogin: true });
+  return json({ ok: true, token: builderToken(ctx.cfg) });
+});
 route('POST', 'gifts', async (ctx) => {
+  requireBuilder(ctx);
   const body = await readJson(ctx.request, ctx.cfg.limits.maxConfigBytes);
   const id = newId(), key = newKey(), now = Date.now();
   const cfg = sanitizeConfig(body.config, ctx.store.photoPrefix);
@@ -116,14 +160,43 @@ route('POST', 'gifts/:id/photos', async (ctx, p) => {
   const buf = Buffer.from(await ctx.request.arrayBuffer());
   if (!buf.length) fail(400, 'The photo was empty.');
   if (buf.length > ctx.cfg.limits.maxUploadBytes) fail(413, 'That photo is too large. Try a smaller one.');
+  await ensureSpace(ctx, buf.length);
   const saved = await ctx.store.savePhoto(gift.id, buf, ext);
   await ctx.store.updateGift(gift.id, { photoPaths: [...(gift.photoPaths || []), { p: saved.path, t: Date.now() }], updatedAt: Date.now() });
   return json({ url: saved.url }, 201);
 });
 
+// ---------- background song ----------
+const AUDIO_TYPES = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/webm': 'webm' };
+route('POST', 'gifts/:id/music-upload', async (ctx, p) => {
+  const gift = await ownGift(ctx, p.id);
+  const body = await readJson(ctx.request, 2000);
+  const type = String(body.type || '').toLowerCase();
+  const ext = AUDIO_TYPES[type];
+  if (!ext) fail(415, 'Use an MP3, M4A, AAC or OGG song file.');
+  const size = +body.size || 0;
+  if (!size) fail(400, 'That song file is empty.');
+  if (size > ctx.cfg.limits.maxSongBytes) fail(413, `That song is too large. The limit is ${Math.round(ctx.cfg.limits.maxSongBytes / 1048576)} MB. An MP3 of a normal song is usually 3 to 8 MB.`);
+  await ensureSpace(ctx, size);
+  const up = await ctx.store.signedUpload(gift.id, ext);
+  await ctx.store.updateGift(gift.id, { photoPaths: [...(gift.photoPaths || []), { p: up.path, t: Date.now() }], updatedAt: Date.now() });
+  return json({ uploadUrl: up.uploadUrl, url: up.url, headers: { 'content-type': type === 'audio/mp3' ? 'audio/mpeg' : type, ...up.headers } }, 201);
+});
+// Local development only: stands in for Supabase's upload link.
+route('PUT', 'local-upload/:gid/:name', async (ctx, p) => {
+  if (ctx.store.kind !== 'local') fail(404, 'Not found');
+  if (!isId(p.gid) || !/^[A-Za-z0-9_-]{6,40}\.(mp3|m4a|aac|ogg|webm)$/.test(p.name)) fail(403, 'That upload link is not valid.');
+  const gift = await ctx.store.getGift(p.gid);
+  if (!gift || !(gift.photoPaths || []).some((e) => e.p === `${p.gid}/${p.name}`)) fail(403, 'That upload link is not valid.');
+  const buf = Buffer.from(await ctx.request.arrayBuffer());
+  if (buf.length > ctx.cfg.limits.maxSongBytes) fail(413, 'Too large.');
+  await ctx.store.writeUpload(p.gid, p.name, buf);
+  return json({ ok: true });
+});
+
 // ---------- link names ----------
 route('GET', 'slugs/:slug', async (ctx, p) => {
-  const slug = normalizeSlug(decodeURIComponent(p.slug));
+  const slug = normalizeSlug(safeDecode(p.slug) ?? '');
   const problem = slugProblem(slug);
   if (problem) return json({ slug, available: false, reason: problem });
   const except = new URL(ctx.request.url).searchParams.get('gift') || '';
@@ -201,23 +274,26 @@ RAZORPAY */
 
 // ---------- the public gift ----------
 route('GET', 'view/:slug', async (ctx, p) => {
-  const gift = await ctx.store.getBySlug(normalizeSlug(decodeURIComponent(p.slug)));
-  if (!gift || gift.status === 'draft' || gift.status === 'pending') return json({ error: 'not_found' }, 404);
-  if (gift.status === 'disabled') return json({ error: 'removed' }, 410);
+  const priv = ctx.cfg.privateSite;
+  const slug = normalizeSlug(safeDecode(p.slug) ?? '');
+  if (!isSlug(slug)) return json({ error: 'not_found', private: priv }, 404);
+  const gift = await ctx.store.getBySlug(slug);
+  if (!gift || gift.status === 'draft' || gift.status === 'pending') return json({ error: 'not_found', private: priv }, 404);
+  if (gift.status === 'disabled') return json({ error: 'removed', private: priv }, 410);
   const now = Date.now();
   const c = gift.config || {};
   const u = unlockInfo(c.unlock);
   const pub = u ? { date: u.date, local: u.local, at: u.at, long: u.long, short: u.short, zone: u.zone } : null;
   if (u && now < u.serverAt) {
     // Locked: only what the countdown screen needs. No photos, no messages.
-    return json({ locked: true, serverNow: now, gift: { name: c.name, unlock: pub, curtain: c.curtain, show: { curtain: true }, complete: false } });
+    return json({ locked: true, private: priv, serverNow: now, gift: { name: c.name, unlock: pub, curtain: c.curtain, show: { curtain: true }, complete: false } });
   }
-  return json({ locked: false, serverNow: now, gift: { ...c, unlock: pub, complete: true } });
+  return json({ locked: false, private: priv, serverNow: now, gift: { ...c, unlock: pub, complete: true } });
 });
 route('POST', 'report', async (ctx) => {
   const body = await readJson(ctx.request, 4000);
   const slug = normalizeSlug(body.slug);
-  if (!slug) fail(400, 'Missing gift link.');
+  if (!isSlug(slug)) fail(400, 'Missing gift link.');
   await ctx.store.addReport({ slug, reason: String(body.reason || '').slice(0, 60), details: String(body.details || '').slice(0, 1000), createdAt: Date.now() });
   return json({ ok: true });
 });
@@ -239,7 +315,8 @@ route('GET', 'admin/reports', async (ctx) => { bearer(ctx, ctx.cfg.adminToken); 
 route('POST', 'admin/disable', async (ctx) => {
   bearer(ctx, ctx.cfg.adminToken);
   const body = await readJson(ctx.request, 2000);
-  const gift = await ctx.store.getBySlug(normalizeSlug(body.slug));
+  const slug = normalizeSlug(body.slug);
+  const gift = isSlug(slug) ? await ctx.store.getBySlug(slug) : null;
   if (!gift) fail(404, 'No gift with that link.');
   await ctx.store.updateGift(gift.id, { status: body.enable ? 'paid' : 'disabled', disabledReason: body.enable ? null : String(body.reason || 'Removed').slice(0, 200), updatedAt: Date.now() });
   return json({ ok: true, status: body.enable ? 'paid' : 'disabled' });

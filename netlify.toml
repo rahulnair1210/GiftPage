@@ -1,5 +1,7 @@
 [build]
   publish = "public"
+  # Hides the home page and demo when PRIVATE_SITE=true (see scripts/build.mjs)
+  command = "node scripts/build.mjs"
 
 [build.environment]
   NODE_VERSION = "22"

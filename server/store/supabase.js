@@ -1,3 +1,4 @@
+import { isId, isSlug } from '../util.js';
 // Production store: Supabase Postgres (table `gifts`, `reports`) + Supabase Storage (public bucket).
 // Only the server talks to Supabase, with the service-role key. Row level security stays on with no
 // policies, so the public anon key can't read anything.
@@ -36,8 +37,8 @@ export async function createSupabaseStore(cfg) {
     kind: 'supabase',
     photoPrefix: `${cfg.supabase.url}/storage/v1/object/public/${bucket}/`,
     async createGift(rec) { return fromRow(check(await sb.from('gifts').insert(toRow(rec)).select().single())); },
-    async getGift(id) { return fromRow(check(await sb.from('gifts').select('*').eq('id', id).maybeSingle())); },
-    async getBySlug(slug) { return fromRow(check(await sb.from('gifts').select('*').eq('slug', slug).maybeSingle())); },
+    async getGift(id) { if (!isId(id)) return null; return fromRow(check(await sb.from('gifts').select('*').eq('id', id).maybeSingle())); },
+    async getBySlug(slug) { if (!isSlug(slug)) return null; return fromRow(check(await sb.from('gifts').select('*').eq('slug', slug).maybeSingle())); },
     async getByOrderId(orderId) { return fromRow(check(await sb.from('gifts').select('*').eq('order_id', orderId).maybeSingle())); },
     async updateGift(id, patch) {
       const res = await sb.from('gifts').update(toRow(patch)).eq('id', id).select().maybeSingle();
@@ -57,8 +58,17 @@ export async function createSupabaseStore(cfg) {
       check(await sb.storage.from(bucket).upload(p, buf, { contentType: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg', upsert: false, cacheControl: '31536000' }));
       return { url: `${cfg.supabase.url}/storage/v1/object/public/${bucket}/${p}`, path: p };
     },
+    /** A one-time upload link so the browser sends a large file (the song) straight to Supabase Storage. */
+    async signedUpload(giftId, ext) {
+      const name = crypto.randomUUID().replace(/-/g, '').slice(0, 16) + '.' + ext;
+      const p = `${giftId}/${name}`;
+      const data = check(await sb.storage.from(bucket).createSignedUploadUrl(p));
+      return { uploadUrl: data.signedUrl, url: `${cfg.supabase.url}/storage/v1/object/public/${bucket}/${p}`, path: p,
+        headers: { 'x-upsert': 'false', 'cache-control': 'max-age=31536000' } };
+    },
     async deletePhotos(paths) { if (paths.length) check(await sb.storage.from(bucket).remove(paths)); },
     async deleteGift(id) {
+      if (!isId(id)) return;
       const files = check(await sb.storage.from(bucket).list(id, { limit: 1000 }));
       if (files.length) check(await sb.storage.from(bucket).remove(files.map((f) => `${id}/${f.name}`)));
       check(await sb.from('gifts').delete().eq('id', id));
@@ -70,6 +80,12 @@ export async function createSupabaseStore(cfg) {
     },
     async addReport(r) { check(await sb.from('reports').insert({ slug: r.slug, reason: r.reason, details: r.details, created_at: new Date(r.createdAt).toISOString() })); },
     /** Setup check for /api/health: plain-language reasons when the database or bucket isn't reachable. */
+    /** Bytes stored in the bucket, via the gift_storage_used() SQL function (supabase/music.sql). null if not installed. */
+    async usage() {
+      const { data, error } = await sb.rpc('gift_storage_used', { p_bucket: bucket });
+      if (error) return null;
+      return Number(data) || 0;
+    },
     async check() {
       const out = { database: 'ok', photos: 'ok' };
       const d = await sb.from('gifts').select('id').limit(1);
@@ -82,6 +98,10 @@ export async function createSupabaseStore(cfg) {
         : /row-level security|unauthorized|invalid/i.test(u.error.message) ? 'Supabase refused the upload. SUPABASE_SERVICE_ROLE_KEY must be the secret key (sb_secret_...), not the publishable one.'
         : u.error.message;
       else await sb.storage.from(bucket).remove([probe]);
+      const b = await sb.storage.getBucket(bucket);
+      const types = b.data?.allowed_mime_types;
+      out.music = b.error ? 'not checked' : (!types || types.includes('audio/mpeg')) ? 'ok'
+        : 'Songs are blocked by the bucket settings. Run supabase/music.sql in the Supabase SQL Editor.';
       return out;
     },
     async listReports() { return check(await sb.from('reports').select('*').order('created_at', { ascending: false }).limit(200)); },
