@@ -4,7 +4,7 @@ import { getStore } from './store/index.js';
 import { HttpError, fail, json, newId, newKey, sha256, safeEqual, hmacHex, readJson, normalizeSlug, slugProblem, isEmail, cleanPhone, isId, isSlug, safeDecode } from './util.js';
 import { sanitizeConfig, photosIn } from './sanitize.js';
 import { unlockInfo } from './time.js';
-import { describeDevice } from './device.js';
+import { describeDevice, describeLocation } from './device.js';
 import { paymentMode, createOrder, verifyCheckout, verifyWebhook } from './payments.js';
 import { sendEmail, liveEmail } from './email.js';
 
@@ -302,12 +302,13 @@ route('POST', 'visit', async (ctx) => {
   if (!gift || gift.status !== 'paid') return json({ ok: true });
   const hints = body.hints && typeof body.hints === 'object' ? body.hints : {};
   const d = describeDevice(ctx.request.headers.get('user-agent'), hints, ctx.request.headers);
-  if (d.bot) return json({ ok: true });                                   // link previews and crawlers aren't visits
+  if (d.bot) return json({ ok: true });
+  const loc = describeLocation(ctx.geo, ctx.request.headers);   // approximate (IP-based), disclosed on the privacy page                                   // link previews and crawlers aren't visits
   try {
     const now = Date.now();
     if (await ctx.store.recentVisit(gift.id, event, d.device, now - 10 * 60_000)) return json({ ok: true }); // same device, last 10 min
     if ((await ctx.store.countVisits(gift.id)) >= 1000) return json({ ok: true });                           // cap per gift
-    await ctx.store.addVisit({ giftId: gift.id, event, device: d.device, os: d.os, browser: d.browser, at: now });
+    await ctx.store.addVisit({ giftId: gift.id, event, device: d.device, os: d.os, browser: d.browser, location: loc.location, country: loc.country, at: now });
   } catch (e) { console.error('Visit not logged:', e.message); }        // never break the gift because of the log
   return json({ ok: true });
 });
@@ -361,7 +362,7 @@ function setupHint(e) {
 }
 
 // ---------- entry point ----------
-export async function handle(request) {
+export async function handle(request, geo) {
   try {
     const url = new URL(request.url);
     const path = (url.searchParams.get('path') ?? url.pathname.replace(/^\/api\/?/, '')).replace(/^\/+|\/+$/g, '');
@@ -375,7 +376,7 @@ export async function handle(request) {
       if (path === 'health') return json({ ok: false, store: 'supabase', payments: paymentMode(cfg), database: setupHint(e), photos: 'not checked' }, 500);
       fail(503, "The site can't reach its storage right now. If you run this site, open /api/health to see why.");
     }
-    const ctx = { request, cfg, store };
+    const ctx = { request, cfg, store, geo };
     for (const r of routes) {
       const m = path.match(r.re);
       if (m && r.method === request.method) return await r.fn(ctx, m.groups || {});

@@ -66,6 +66,8 @@ create table if not exists public.visits (
   device     text,
   os         text,
   browser    text,
+  location   text,
+  country    text,
   created_at timestamptz not null default now()
 );
 create index if not exists visits_gift_idx on public.visits (gift_id, created_at desc);

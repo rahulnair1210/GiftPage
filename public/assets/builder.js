@@ -610,19 +610,22 @@ const deviceIcon=d=>/iPhone|Android phone/.test(d)?'📱':/iPad|tablet/.test(d)?
 async function renderVisits(){
   const p=$('#panel');
   const head=`<div class="p-head"><h2>Visits</h2><button class="ghost-btn" id="v-refresh" type="button">Refresh</button></div>
-    <p class="p-desc">Each time your gift link is opened. It shows the kind of device, not who it was or where. Your own visits on this device aren't counted.</p>`;
+    <p class="p-desc">Each time your gift link is opened. It shows the kind of device and an approximate location from their IP address (city-level at best, never a street address or GPS), not who it was. Your own visits on this device aren't counted.</p>`;
   if(!visitsData){ p.innerHTML=head+`<p class="hint">Loading…</p>`; }
   try{ visitsData=await api(`gifts/${session.id}/visits`); }catch(e){ visitsData={visits:[],error:e.message}; }
   if(active!=='visits') return;
   const v=visitsData.visits||[], views=v.filter(x=>x.event==='view'), opens=v.filter(x=>x.event==='open');
   const devices=new Set(v.map(x=>`${x.device}|${x.os}|${x.browser}`)).size;
+  const places=new Set(v.map(x=>x.location).filter(Boolean));
   let h=head;
   if(visitsData.error) h+=`<p class="empty-note">${esc(visitsData.error)}</p>`;
   h+=`<div class="v-stats">
       <div><b>${views.length}</b><span>link opened</span></div>
       <div><b>${opens.length}</b><span>gift opened</span></div>
       <div><b>${devices}</b><span>device${devices===1?'':'s'}</span></div>
+      <div><b>${places.size||'–'}</b><span>place${places.size===1?'':'s'}</span></div>
     </div>`;
+  if(places.size) h+=`<p class="hint" style="margin:-4px 0 14px">Opened from: ${esc([...places].slice(0,8).join(' · '))}${places.size>8?' …':''}</p>`;
   if(v.length){
     const first=v[v.length-1];
     h+=`<p class="hint" style="margin:-4px 0 14px">First opened ${esc(visitTime(first.at))} (${ago(first.at)}).</p>
@@ -630,7 +633,7 @@ async function renderVisits(){
       <ol class="v-list">${v.map(x=>`<li class="v-item ${x.event}">
         <span class="v-ic" aria-hidden="true">${deviceIcon(x.device)}</span>
         <div><b>${x.event==='open'?'Opened the gift':'Opened the link'}</b>
-          <span class="v-dev">${esc(x.device)}${x.os?' · '+esc(x.os):''}${x.browser?' · '+esc(x.browser):''}</span></div>
+          <span class="v-dev">${esc(x.device)}${x.os?' · '+esc(x.os):''}${x.browser?' · '+esc(x.browser):''}</span>${x.location?`<span class="v-loc">📍 ${esc(x.location)}</span>`:''}</div>
         <time title="${esc(new Date(x.at).toString())}">${esc(visitTime(x.at))}<small>${ago(x.at)}</small></time></li>`).join('')}</ol>`;
   } else if(!visitsData.error) h+=`<p class="empty-note">No visits yet. When someone opens your link, it shows up here.</p>`;
   h+=`<p class="hint" style="margin-top:14px">“Opened the link” means they saw the page (or the countdown). “Opened the gift” means they pressed Open your gift. Repeat visits from the same device within 10 minutes count once. Link previews in WhatsApp and similar apps aren't counted.</p>`;
@@ -638,7 +641,7 @@ async function renderVisits(){
   $('#v-refresh').onclick=()=>renderVisits();
   const csv=$('#v-csv'); if(csv) csv.onclick=()=>{
     const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
-    const rows=[['time','event','device','system','browser'],...v.map(x=>[new Date(x.at).toISOString(),x.event==='open'?'opened gift':'opened link',x.device,x.os,x.browser])];
+    const rows=[['time','event','device','system','browser','approx location','country'],...v.map(x=>[new Date(x.at).toISOString(),x.event==='open'?'opened gift':'opened link',x.device,x.os,x.browser,x.location,x.country])];
     const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
     const a=document.createElement('a'); a.href=url; a.download=`visits-${meta.slug||'gift'}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
   };

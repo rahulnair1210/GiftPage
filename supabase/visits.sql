@@ -9,7 +9,12 @@ create table if not exists public.visits (
   device     text,
   os         text,
   browser    text,
+  location   text,
+  country    text,
   created_at timestamptz not null default now()
 );
 create index if not exists visits_gift_idx on public.visits (gift_id, created_at desc);
 alter table public.visits enable row level security;
+-- add the location columns if the table was made before this update:
+alter table public.visits add column if not exists location text;
+alter table public.visits add column if not exists country text;

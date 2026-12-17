@@ -47,3 +47,25 @@ export function describeDevice(ua = '', hints = {}, headers = null) {
   const bot = /bot\b|crawl|spider|slurp|facebookexternalhit|HeadlessChrome|Lighthouse|Prerender/i.test(ua);   // link previews and crawlers aren't people
   return { device: clean(device, 80), os: clean(os, 30), browser: clean(browser, 40), bot };
 }
+
+const COUNTRY_NAMES = { IN: 'India', US: 'United States', GB: 'United Kingdom', AE: 'UAE', CA: 'Canada', AU: 'Australia', SG: 'Singapore', PK: 'Pakistan', BD: 'Bangladesh', NP: 'Nepal', LK: 'Sri Lanka', SA: 'Saudi Arabia', QA: 'Qatar', KW: 'Kuwait', OM: 'Oman', DE: 'Germany', FR: 'France', NL: 'Netherlands', IE: 'Ireland', NZ: 'New Zealand', MY: 'Malaysia', ZA: 'South Africa' };
+const cl = (s, max = 60) => String(s || '').replace(/[^\w .,'()\-]/g, '').trim().slice(0, max);
+
+/** Approximate location from the hosting platform's geo (IP-based, city-level at best). No street address, no GPS.
+ *  Accepts a geo object (Netlify context.geo) and/or the request headers (Vercel x-vercel-ip-*, Netlify x-nf-geo). */
+export function describeLocation(geo, headers) {
+  const h = (k) => (headers ? String(headers.get(k) || '') : '');
+  let city = '', region = '', cc = '';
+  if (geo && typeof geo === 'object') {
+    city = geo.city || '';
+    region = (geo.subdivision && (geo.subdivision.name || geo.subdivision.code)) || geo.region || '';
+    cc = (geo.country && (geo.country.code || geo.country.name)) || geo.country_code || geo.country || '';
+  }
+  if (!cc && h('x-nf-geo')) { try { const g = JSON.parse(Buffer.from(h('x-nf-geo'), 'base64').toString('utf8')); city = city || g.city || ''; region = region || (g.subdivision && (g.subdivision.name || g.subdivision.code)) || ''; cc = cc || (g.country && (g.country.code || g.country.name)) || ''; } catch {} }
+  if (!cc) { city = city || decodeURIComponent(h('x-vercel-ip-city') || ''); region = region || h('x-vercel-ip-country-region'); cc = cc || h('x-vercel-ip-country'); }
+  if (!cc) cc = h('cf-ipcountry') || h('x-country');
+  city = cl(city, 60); region = cl(region, 60); cc = cl(cc, 40).toUpperCase().slice(0, 2);
+  const country = COUNTRY_NAMES[cc] || cc;
+  const location = [city, region && region !== city ? region : '', country].filter(Boolean).join(', ');
+  return { location, country };
+}

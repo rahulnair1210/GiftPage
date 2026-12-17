@@ -80,7 +80,7 @@ export async function createSupabaseStore(cfg) {
     },
     /** Visit log (table `visits`, see supabase/visits.sql). Rows are removed with their gift. */
     async addVisit(v) {
-      check(await sb.from('visits').insert({ gift_id: v.giftId, event: v.event, device: v.device, os: v.os, browser: v.browser, created_at: new Date(v.at).toISOString() }));
+      check(await sb.from('visits').insert({ gift_id: v.giftId, event: v.event, device: v.device, os: v.os, browser: v.browser, location: v.location || null, country: v.country || null, created_at: new Date(v.at).toISOString() }));
     },
     async recentVisit(giftId, event, device, since) {
       if (!isId(giftId)) return false;
@@ -95,8 +95,8 @@ export async function createSupabaseStore(cfg) {
     },
     async listVisits(giftId) {
       if (!isId(giftId)) return [];
-      const rows = check(await sb.from('visits').select('event,device,os,browser,created_at').eq('gift_id', giftId).order('created_at', { ascending: false }).limit(1000));
-      return rows.map((r) => ({ event: r.event, device: r.device, os: r.os, browser: r.browser, at: new Date(r.created_at).getTime() }));
+      const rows = check(await sb.from('visits').select('event,device,os,browser,location,country,created_at').eq('gift_id', giftId).order('created_at', { ascending: false }).limit(1000));
+      return rows.map((r) => ({ event: r.event, device: r.device, os: r.os, browser: r.browser, location: r.location || '', country: r.country || '', at: new Date(r.created_at).getTime() }));
     },
     async addReport(r) { check(await sb.from('reports').insert({ slug: r.slug, reason: r.reason, details: r.details, created_at: new Date(r.createdAt).toISOString() })); },
     /** Setup check for /api/health: plain-language reasons when the database or bucket isn't reachable. */

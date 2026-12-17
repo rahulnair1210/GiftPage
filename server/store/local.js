@@ -54,7 +54,7 @@ export function createLocalStore(cfg) {
       return all().filter((g) => (g.status !== 'paid' && g.updatedAt < draftCutoff) || (g.status === 'paid' && g.expiresAt && g.expiresAt < now)).map((g) => g.id);
     },
     /** Visit log: who opened a gift link, on what kind of device (no IP or location). */
-    async addVisit(v) { const db = load(); db.visits.push(v); save(db); },
+    async addVisit(v) { const db = load(); db.visits.push(v); save(db); },  /* v includes location + country */
     async recentVisit(giftId, event, device, since) { return load().visits.some((v) => v.giftId === giftId && v.event === event && v.device === device && v.at > since); },
     async countVisits(giftId) { return load().visits.filter((v) => v.giftId === giftId).length; },
     async listVisits(giftId) { return load().visits.filter((v) => v.giftId === giftId).sort((a, b) => b.at - a.at).slice(0, 1000); },
