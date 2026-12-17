@@ -190,8 +190,11 @@ I.birthday=function(sec){
     for(var i=0;i<N;i++){var s=(i*L/N+off)%L,p=path.getPointAtLength(s),q=path.getPointAtLength(Math.min(L,s+3));
       var a=Math.atan2((q.y-p.y)*sy,(q.x-p.x)*sx);
       tiles[i].style.transform='translate('+(p.x*sx-size/2)+'px,'+(p.y*sy-size/2)+'px) rotate('+a+'rad)'}}
-  function loop(n){if(vis&&!paused&&!reduce){off=(off+(n-(last||n))*.028)%L;place()}last=n;requestAnimationFrame(loop)}
-  measure();place();addEventListener('resize',function(){measure();place()});
+  var running=false;
+  function loop(n){if(!vis){running=false;return}if(!paused&&!reduce){off=(off+(n-(last||n))*.028)%L;place()}last=n;requestAnimationFrame(loop)}
+  function remeasure(){measure();place()}
+  remeasure();addEventListener('resize',remeasure);
+  try{new ResizeObserver(remeasure).observe(layer)}catch(e){}   // the section starts hidden behind the puzzle lock; re-place once it has a real size
   /* preview: hover a photo (tap on phones) to see it larger and in colour; the ribbon pauses meanwhile */
   var pop=document.createElement('div');pop.className='rib-pop';pop.setAttribute('aria-hidden','true');pop.innerHTML='<img alt="">';sec.appendChild(pop);
   var popImg=pop.querySelector('img'),current=null,pinned=false;
@@ -213,7 +216,7 @@ I.birthday=function(sec){
     t.addEventListener('click',function(e){e.stopPropagation();if(pinned&&current===t){hide();return}show(t);pinned=true})});
   document.addEventListener('click',function(e){if(pinned&&!e.target.closest('.tile'))hide()});
   addEventListener('keydown',function(e){if(e.key==='Escape'&&current)hide()});
-  onVisible(sec,function(v){vis=v});requestAnimationFrame(loop)};
+  onVisible(sec,function(v){vis=v;if(v&&!running){running=true;last=0;requestAnimationFrame(loop)}})};
 
 /* ---- polaroids ---- */
 var FLOW=[['#f7a8c4','#f2c14e'],['#ffcfae','#e0703f'],['#cbb8f4','#ffd977'],['#fffaf2','#f2a20c'],['#ff8fa3','#ffe3a3'],['#ffe27a','#c9792a']];
@@ -247,22 +250,25 @@ I.polaroids=function(sec){var z=10;
     el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)});
   var layer=sec.querySelector('.bfly-layer');if(!layer)return;
   /* butterflies: wander between random spots and polaroid corners, rest a moment, and flutter away from the pointer */
-  var n=Math.max(1,Math.min(14,+G.polaroids.count||7)),r=rng(77),W=0,H=0,bs=[],px=null,py=null,vis=false,last=0;
-  function size(){W=sec.clientWidth;H=sec.clientHeight}size();addEventListener('resize',size);
+  var n=Math.max(1,Math.min(14,+G.polaroids.count||7)),r=rng(77),W=0,H=0,bs=[],px=null,py=null,vis=false,last=0,placed=false,running=false;
+  function spread(b){b.x=r()*W;b.y=80+r()*Math.max(40,H-160);pickTarget(b);if(reduce)draw(b,0)}
+  function size(){W=sec.clientWidth;H=sec.clientHeight;if(!placed&&W>0&&H>0){placed=true;bs.forEach(spread)}}
+  size();addEventListener('resize',size);
+  try{new ResizeObserver(size).observe(sec)}catch(e){}   // the section starts hidden behind the puzzle lock; spread them once it has a real size
   function pickTarget(b){var pols=sec.querySelectorAll('.pol');
     if(pols.length&&Math.random()<.45){var sr=sec.getBoundingClientRect(),pr=pols[Math.floor(Math.random()*pols.length)].getBoundingClientRect();
       b.tx=pr.left-sr.left+pr.width*(.15+Math.random()*.7);b.ty=pr.top-sr.top+6;b.land=true}
     else{b.tx=40+Math.random()*(W-80);b.ty=60+Math.random()*(H-120);b.land=false}}
   for(var i=0;i<n;i++){var el=document.createElement('div');el.className='bfly';el.style.setProperty('--b',(W<600?38+r()*14:48+r()*22).toFixed(0)+'px');
     el.innerHTML=butterfly(BFLY[i%BFLY.length]);el.querySelectorAll('.wing').forEach(function(w){w.style.animationDelay='-'+(r()*.2).toFixed(2)+'s'});
-    layer.appendChild(el);var b={el:el,half:parseFloat(el.style.getPropertyValue('--b'))/2,x:r()*W,y:80+r()*(H-160),a:r()*6.28,v:1.2+r()*.8,rest:0,ph:r()*6.28};pickTarget(b);bs.push(b)}
+    layer.appendChild(el);var b={el:el,half:parseFloat(el.style.getPropertyValue('--b'))/2,x:placed?r()*W:0,y:placed?80+r()*(H-160):0,a:r()*6.28,v:1.2+r()*.8,rest:0,ph:r()*6.28};pickTarget(b);bs.push(b)}
   function draw(b,t){var bob=b.rest?0:Math.sin(t/260+b.ph)*5;var deg=b.rest?(b.restDeg||0):b.a*57.3+90;
     b.el.style.transform='translate('+(b.x-b.half).toFixed(1)+'px,'+(b.y-b.half+bob).toFixed(1)+'px) rotate('+deg.toFixed(1)+'deg)'}
   if(reduce){bs.forEach(function(b){b.rest=1;b.restDeg=(Math.random()*40-20);b.el.classList.add('rest');draw(b,0)});return}
   sec.addEventListener('pointermove',function(e){var sr=sec.getBoundingClientRect();px=e.clientX-sr.left;py=e.clientY-sr.top});
   sec.addEventListener('pointerleave',function(){px=py=null});
-  function loop(t){var dt=Math.min(50,t-(last||t))/16.7;last=t;
-    if(vis)bs.forEach(function(b){
+  function loop(t){if(!vis){running=false;return}var dt=Math.min(50,t-(last||t))/16.7;last=t;
+    bs.forEach(function(b){
       var fleeing=px!==null&&Math.hypot(b.x-px,b.y-py)<110;
       if(b.rest>0&&!fleeing){b.rest-=dt;if(b.rest<=0){b.rest=0;b.el.classList.remove('rest');pickTarget(b)}draw(b,t);return}
       if(b.rest>0){b.rest=0;b.el.classList.remove('rest')}
@@ -275,7 +281,7 @@ I.polaroids=function(sec){var z=10;
       if(b.x<-30||b.x>W+30||b.y<-30||b.y>H+30){b.x=Math.max(-30,Math.min(W+30,b.x));b.y=Math.max(-30,Math.min(H+30,b.y));pickTarget(b)}
       draw(b,t)});
     requestAnimationFrame(loop)}
-  bs.forEach(function(b){draw(b,0)});onVisible(sec,function(v){vis=v;last=0});requestAnimationFrame(loop)};
+  bs.forEach(function(b){draw(b,0)});onVisible(sec,function(v){vis=v;if(v&&!running){running=true;last=0;requestAnimationFrame(loop)}})};
 
 /* ---- sketchbook ---- */
 var STICK=['🌸','⭐','🎀','🍒','🦋','💌','🌷','✨','🍓','🐱','🧸','💐'];
@@ -369,7 +375,7 @@ I.galaxy=function(sec){
   var cards=[].slice.call(sec.querySelectorAll('.gcard')),n=cards.length,pts=[];
   cards.forEach(function(c,i){var y=n===1?0:1-(i/(n-1))*2,rad=Math.sqrt(1-y*y),th=i*2.399963;pts.push([Math.cos(th)*rad,y,Math.sin(th)*rad])});
   var rx=-.25,ry=0,vx=0,vy=0,drag=false,moved=0,lx,ly,W,H,R;
-  function size(){W=sec.clientWidth;H=sec.clientHeight;var d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);R=Math.min(W*.36,H*.3);sec.style.setProperty('--c',Math.max(70,Math.min(130,R*.42))+'px')}
+  function size(){W=sec.clientWidth;H=sec.clientHeight;var d=Math.min(2,devicePixelRatio||1);cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);R=Math.min(W*.36,H*.3);sec.style.setProperty('--c',Math.max(70,Math.min(130,R*.42))+'px')}
   /* shooting stars: streak diagonally with a glowing head and a fading tail */
   var shots=[],nextShot=0,lastT=0,SHOOT=G.galaxy.shooting!==false&&!reduce;
   function spawn(){var a=Math.PI*(.13+Math.random()*.14);
@@ -390,7 +396,8 @@ I.galaxy=function(sec){
     pts.forEach(function(p,i){var x=p[0]*cy+p[2]*sy,z=-p[0]*sy+p[2]*cy,y=p[1]*cx-z*sx;z=p[1]*sx+z*cx;
       var k=.62+.38*(z+1)/2,c=cards[i];c.style.transform='translate(-50%,-50%) translate3d('+(x*R).toFixed(1)+'px,'+(y*R).toFixed(1)+'px,0) scale('+k.toFixed(3)+')';
       c.style.zIndex=Math.round(100+z*100);c.style.opacity=(.3+.7*(z+1)/2).toFixed(2);c.style.filter=z<-.2?'blur(1px)':'none'})}
-  function loop(n){if(vis){if(!drag){vy*=.95;vx*=.95;ry+=vy+(reduce?0:.0022);rx+=vx;rx=Math.max(-1.1,Math.min(1.1,rx))}draw(n)}requestAnimationFrame(loop)}
+  var running=false;
+  function loop(n){if(!vis){running=false;return}if(!drag){vy*=.95;vx*=.95;ry+=vy+(reduce?0:.0022);rx+=vx;rx=Math.max(-1.1,Math.min(1.1,rx))}draw(n);requestAnimationFrame(loop)}
   var sph=sec.querySelector('.sphere');
   sph.addEventListener('pointerdown',function(e){drag=true;moved=0;lx=e.clientX;ly=e.clientY;vx=vy=0;sph.classList.add('dragging')});
   addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-lx,dy=e.clientY-ly;moved+=Math.abs(dx)+Math.abs(dy);lx=e.clientX;ly=e.clientY;vy=dx*.006;vx=dy*.006;ry+=vy;rx+=vx;rx=Math.max(-1.1,Math.min(1.1,rx))});
@@ -401,7 +408,9 @@ I.galaxy=function(sec){
   function close(){lb.hidden=true}
   lb.addEventListener('click',function(e){if(e.target===lb||e.target.classList.contains('lb-close'))close()});
   addEventListener('keydown',function(e){if(e.key==='Escape')close()});
-  size();addEventListener('resize',size);onVisible(sec,function(v){vis=v});draw(0);requestAnimationFrame(loop)};
+  size();addEventListener('resize',size);
+  try{new ResizeObserver(size).observe(sec)}catch(e){}   // the section starts hidden behind the puzzle lock; resize the canvas and sphere once it has a real size
+  onVisible(sec,function(v){vis=v;if(v&&!running){running=true;requestAnimationFrame(loop)}});draw(0)};
 
 /* ---- chat ---- */
 B.chat=function(){var c=G.chat,d=new Date(),tm=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
@@ -429,12 +438,14 @@ B.gifts=function(){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:['S
     '<form class="gf-form"><div class="gf-opts">'+h+'</div>'+note+
     '<button class="gf-send" type="submit">Send it back 💌</button><p class="gf-err" role="alert" hidden></p></form>'+
     '<div class="gf-done" hidden><div class="gf-check" aria-hidden="true">✓</div><p class="gf-thanks hand"></p></div>'+
-    '</div></div></section>'};
+    '</div><p class="gf-gate" aria-hidden="true">\ud83d\udd12 Send it back to keep going</p></div></section>'};
 I.gifts=function(sec){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:['Surprise me']);
   var form=sec.querySelector('.gf-form'),done=sec.querySelector('.gf-done'),err=sec.querySelector('.gf-err'),
       btn=sec.querySelector('.gf-send'),area=sec.querySelector('.gf-area'),sent=false;
-  function finish(){sent=true;form.hidden=true;
+  function finish(){sent=true;form.hidden=true;document.body.classList.remove('gf-lock');
     done.querySelector('.gf-thanks').textContent=T(z.thanks||'Got it — thank you! 💛')||'Thank you!';done.hidden=false}
+  /* like the puzzle: can't scroll past this page until they've sent their reply (only if there's a page after it) */
+  if(!G.preview&&sec.parentNode.querySelector('#s-gifts ~ section'))document.body.classList.add('gf-lock');
   form.addEventListener('submit',function(e){e.preventDefault();if(sent)return;
     var picked=[].slice.call(sec.querySelectorAll('.gf-opt input:checked')).map(function(c){return labels[+c.value]}).filter(Boolean);
     var note=area?area.value.trim():'';
@@ -447,10 +458,23 @@ I.gifts=function(sec){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:
 
 /* ---- assemble (only once the doors are open, so nothing can be scrolled to early) ---- */
 var ORDER=['puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'],app=document.getElementById('gift'),built=false;
+/* a small "which page am I on" badge, e.g. 3/10, that follows the section in view */
+function pageCounter(){
+  var secs=[].slice.call(app.querySelectorAll('section'));if(secs.length<2)return;
+  var badge=document.createElement('div');badge.className='pagecount';badge.setAttribute('aria-hidden','true');
+  badge.innerHTML='<b>1</b><i>/'+secs.length+'</i>';document.body.appendChild(badge);
+  var num=badge.querySelector('b'),ratio=new WeakMap(),cur=-1;
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){ratio.set(e.target,e.isIntersecting?e.intersectionRatio:0)});
+    var best=0,bi=cur<0?0:cur;secs.forEach(function(s,i){var rr=ratio.get(s)||0;if(rr>best){best=rr;bi=i}});
+    if(bi!==cur){cur=bi;num.textContent=bi+1}
+  },{threshold:[0,.2,.4,.6,.8]});
+  secs.forEach(function(s){io.observe(s)});
+}
 function build(){if(built)return;built=true;var html='';
   ORDER.forEach(function(id){if(G.show&&G.show[id]&&G[id])html+=B[id]()});
   html+='<footer class="foot"><span class="h">♥</span> '+t((G.birthday&&G.birthday.footer)||'Made for you')+(opts.footerHTML||'')+'</footer>';
-  app.innerHTML=html;ORDER.forEach(function(id){var s=document.getElementById('s-'+id);if(s)I[id](s)})}
+  app.innerHTML=html;ORDER.forEach(function(id){var s=document.getElementById('s-'+id);if(s)I[id](s)});pageCounter()}
 function goto(id,smooth){var el=document.getElementById('s-'+id);if(el)el.scrollIntoView({behavior:smooth?'smooth':'auto'})}
 
 /* ---- lock: opens at 12:00 AM on the chosen date ---- */

@@ -357,3 +357,15 @@ body.pz-lock .pz-gate{display:block;animation:pzGate 2s ease-in-out infinite}
 @keyframes gfPop{from{transform:scale(0)}to{transform:scale(1)}}
 .gf-thanks{font-size:1.7rem;line-height:1.3;color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.gf-check{animation:none}}
+
+/* ---- page counter (e.g. 3/10) ---- */
+.pagecount{position:fixed;z-index:95;top:14px;right:14px;display:flex;align-items:baseline;gap:1px;background:rgba(20,16,24,.6);color:#fff;font-family:'Space Mono',monospace;font-size:.72rem;letter-spacing:.06em;padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:none;font-variant-numeric:tabular-nums}
+.pagecount b{font-weight:700}
+.pagecount i{font-style:normal;opacity:.6}
+@media print{.pagecount{display:none}}
+
+/* ---- gifts lock: can't scroll past the Gifts page until the reply is sent (mirrors the puzzle lock) ---- */
+body.gf-lock #gift > #s-gifts ~ *{display:none !important}
+body.gf-lock{overscroll-behavior-y:contain}
+.gf-gate{display:none;text-align:center;margin-top:14px;font-size:.85rem;color:#a06a86}
+body.gf-lock .gf-gate{display:block;animation:pzGate 2s ease-in-out infinite}
