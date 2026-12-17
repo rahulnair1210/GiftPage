@@ -477,7 +477,7 @@ function ready(stage,justOpened){var sub=cur.querySelector('.sub');sub.innerHTML
       for(var i=0;i<6&&!full;i++){try{full=await opts.loadFull()}catch(e){}if(!full)await new Promise(function(r){setTimeout(r,2000)})}
       if(!full){go.disabled=false;go.textContent='Try again';return}
       for(var k in full)G[k]=full[k];G.complete=true}
-    openCurtain(false);makeSongButton();if(!G.preview)startSong()}}
+    openCurtain(false);makeSongButton();if(!G.preview)startSong();if(opts.onOpen)try{opts.onOpen()}catch(e){}}}
 function countdown(stage){
   stage.setAttribute('role','timer');
   stage.innerHTML='<div class="days" aria-hidden="true"></div><p class="lbl" aria-hidden="true">Days to curtain</p><div class="units" aria-hidden="true"><div class="unit"><b></b><small>Hrs</small></div><div class="unit"><b></b><small>Min</small></div><div class="unit"><b></b><small>Sec</small></div></div><p class="doors">Doors open at midnight, '+esc(U.zone||'')+'</p>';
@@ -504,7 +504,7 @@ function makeCurtain(){
 
 if(G.startAt&&G.complete!==false){build();requestAnimationFrame(function(){goto(G.startAt,false)});makeSongButton()}
 else if((G.show&&G.show.curtain)||isLocked()||G.complete===false)makeCurtain();
-else{build();makeSongButton();
+else{build();makeSongButton();if(opts.onOpen&&!G.preview)try{opts.onOpen()}catch(e){}
   /* no curtain to press: the first tap anywhere starts the song */
   if(!G.preview&&songSrc()){var first=function(){document.removeEventListener('pointerdown',first,true);document.removeEventListener('keydown',first,true);startSong()};
     document.addEventListener('pointerdown',first,true);document.addEventListener('keydown',first,true);songBtn&&songBtn.classList.add('nudge')}}

@@ -4,6 +4,7 @@ import { getStore } from './store/index.js';
 import { HttpError, fail, json, newId, newKey, sha256, safeEqual, hmacHex, readJson, normalizeSlug, slugProblem, isEmail, cleanPhone, isId, isSlug, safeDecode } from './util.js';
 import { sanitizeConfig, photosIn } from './sanitize.js';
 import { unlockInfo } from './time.js';
+import { describeDevice } from './device.js';
 import { paymentMode, createOrder, verifyCheckout, verifyWebhook } from './payments.js';
 import { sendEmail, liveEmail } from './email.js';
 
@@ -290,6 +291,34 @@ route('GET', 'view/:slug', async (ctx, p) => {
   }
   return json({ locked: false, private: priv, serverNow: now, gift: { ...c, unlock: pub, complete: true } });
 });
+// ---------- visit log: when a gift link is opened, and on what kind of device ----------
+// Records time, device type/model (when the browser shares it), system and browser. No IP address or location.
+route('POST', 'visit', async (ctx) => {
+  const body = await readJson(ctx.request, 2000);
+  const slug = normalizeSlug(body.slug);
+  const event = body.event === 'open' ? 'open' : 'view';
+  if (!isSlug(slug)) return json({ ok: true });
+  const gift = await ctx.store.getBySlug(slug);
+  if (!gift || gift.status !== 'paid') return json({ ok: true });
+  const hints = body.hints && typeof body.hints === 'object' ? body.hints : {};
+  const d = describeDevice(ctx.request.headers.get('user-agent'), hints, ctx.request.headers);
+  if (d.bot) return json({ ok: true });                                   // link previews and crawlers aren't visits
+  try {
+    const now = Date.now();
+    if (await ctx.store.recentVisit(gift.id, event, d.device, now - 10 * 60_000)) return json({ ok: true }); // same device, last 10 min
+    if ((await ctx.store.countVisits(gift.id)) >= 1000) return json({ ok: true });                           // cap per gift
+    await ctx.store.addVisit({ giftId: gift.id, event, device: d.device, os: d.os, browser: d.browser, at: now });
+  } catch (e) { console.error('Visit not logged:', e.message); }        // never break the gift because of the log
+  return json({ ok: true });
+});
+route('GET', 'gifts/:id/visits', async (ctx, p) => {
+  const gift = await ownGift(ctx, p.id);
+  let visits = [], error = null;
+  try { visits = await ctx.store.listVisits(gift.id); }
+  catch (e) { error = /does not exist|relation|schema cache/i.test(e.message) ? 'Visit logging needs one setup step: run supabase/visits.sql in the Supabase SQL Editor.' : e.message; }
+  return json({ visits, error });
+});
+
 route('POST', 'report', async (ctx) => {
   const body = await readJson(ctx.request, 4000);
   const slug = normalizeSlug(body.slug);

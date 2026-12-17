@@ -78,6 +78,26 @@ export async function createSupabaseStore(cfg) {
       const paid = check(await sb.from('gifts').select('id').eq('status', 'paid').lt('expires_at', new Date(now).toISOString()).limit(500));
       return [...drafts, ...paid].map((r) => r.id);
     },
+    /** Visit log (table `visits`, see supabase/visits.sql). Rows are removed with their gift. */
+    async addVisit(v) {
+      check(await sb.from('visits').insert({ gift_id: v.giftId, event: v.event, device: v.device, os: v.os, browser: v.browser, created_at: new Date(v.at).toISOString() }));
+    },
+    async recentVisit(giftId, event, device, since) {
+      if (!isId(giftId)) return false;
+      const rows = check(await sb.from('visits').select('id').eq('gift_id', giftId).eq('event', event).eq('device', device).gt('created_at', new Date(since).toISOString()).limit(1));
+      return rows.length > 0;
+    },
+    async countVisits(giftId) {
+      if (!isId(giftId)) return 0;
+      const { count, error } = await sb.from('visits').select('id', { count: 'exact', head: true }).eq('gift_id', giftId);
+      if (error) throw new Error(error.message);
+      return count || 0;
+    },
+    async listVisits(giftId) {
+      if (!isId(giftId)) return [];
+      const rows = check(await sb.from('visits').select('event,device,os,browser,created_at').eq('gift_id', giftId).order('created_at', { ascending: false }).limit(1000));
+      return rows.map((r) => ({ event: r.event, device: r.device, os: r.os, browser: r.browser, at: new Date(r.created_at).getTime() }));
+    },
     async addReport(r) { check(await sb.from('reports').insert({ slug: r.slug, reason: r.reason, details: r.details, created_at: new Date(r.createdAt).toISOString() })); },
     /** Setup check for /api/health: plain-language reasons when the database or bucket isn't reachable. */
     /** Bytes stored in the bucket, via the gift_storage_used() SQL function (supabase/music.sql). null if not installed. */
@@ -100,6 +120,8 @@ export async function createSupabaseStore(cfg) {
       else await sb.storage.from(bucket).remove([probe]);
       const b = await sb.storage.getBucket(bucket);
       const types = b.data?.allowed_mime_types;
+      const vt = await sb.from('visits').select('id').limit(1);
+      out.visits = !vt.error ? 'ok' : /does not exist|relation|schema cache/i.test(vt.error.message) ? 'The visits table is missing. Run supabase/visits.sql in the Supabase SQL Editor.' : vt.error.message;
       out.music = b.error ? 'not checked' : (!types || types.includes('audio/mpeg')) ? 'ok'
         : 'Songs are blocked by the bucket settings. Run supabase/music.sql in the Supabase SQL Editor.';
       return out;

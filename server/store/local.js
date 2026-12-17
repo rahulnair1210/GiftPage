@@ -8,7 +8,7 @@ export function createLocalStore(cfg) {
   const uploads = path.join(dir, 'uploads');
   const dbFile = path.join(dir, 'db.json');
   fs.mkdirSync(uploads, { recursive: true });
-  const load = () => { try { return JSON.parse(fs.readFileSync(dbFile, 'utf8')); } catch { return { gifts: {}, reports: [] }; } };
+  const load = () => { try { const d = JSON.parse(fs.readFileSync(dbFile, 'utf8')); d.visits ||= []; return d; } catch { return { gifts: {}, reports: [], visits: [] }; } };
   const save = (db) => { fs.writeFileSync(dbFile + '.tmp', JSON.stringify(db, null, 1)); fs.renameSync(dbFile + '.tmp', dbFile); };
   const all = () => Object.values(load().gifts);
   const prefix = `${cfg.siteUrl}/uploads/`;
@@ -47,12 +47,17 @@ export function createLocalStore(cfg) {
     async deletePhotos(paths) { for (const p of paths) { try { fs.unlinkSync(path.join(uploads, p)); } catch {} } },
     async deleteGift(id) {
       if (!/^[0-9a-f-]{36}$/i.test(id)) return; // never let an odd id reach the file system
-      const db = load(); delete db.gifts[id]; save(db);
+      const db = load(); delete db.gifts[id]; db.visits = db.visits.filter((v) => v.giftId !== id); save(db);
       fs.rmSync(path.join(uploads, id), { recursive: true, force: true });
     },
     async findExpired(now, draftCutoff) {
       return all().filter((g) => (g.status !== 'paid' && g.updatedAt < draftCutoff) || (g.status === 'paid' && g.expiresAt && g.expiresAt < now)).map((g) => g.id);
     },
+    /** Visit log: who opened a gift link, on what kind of device (no IP or location). */
+    async addVisit(v) { const db = load(); db.visits.push(v); save(db); },
+    async recentVisit(giftId, event, device, since) { return load().visits.some((v) => v.giftId === giftId && v.event === event && v.device === device && v.at > since); },
+    async countVisits(giftId) { return load().visits.filter((v) => v.giftId === giftId).length; },
+    async listVisits(giftId) { return load().visits.filter((v) => v.giftId === giftId).sort((a, b) => b.at - a.at).slice(0, 1000); },
     async addReport(r) { const db = load(); db.reports.push(r); save(db); },
     /** Bytes stored by all gifts (local development: size of the uploads folder). */
     async usage() {
@@ -61,7 +66,7 @@ export function createLocalStore(cfg) {
       try { walk(uploads); } catch {}
       return total;
     },
-    async check() { return { database: 'ok (local files)', photos: 'ok (local files)' }; },
+    async check() { return { database: 'ok (local files)', photos: 'ok (local files)', visits: 'ok (local files)' }; },
     async listReports() { return load().reports.slice(-200).reverse(); },
   };
 }

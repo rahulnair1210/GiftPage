@@ -6,6 +6,24 @@ const base = (process.env.SITE_URL || 'http://localhost:3000').replace(/\/$/, ''
 let passed = 0, failed = 0;
 const ok = (cond, label, extra) => { if (cond) { passed++; console.log('  ✓', label); } else { failed++; console.log('  ✗', label, extra ?? ''); } };
 let builderKey = '';
+// --- visit log ---
+async function visitChecks(slug) {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  const pixel = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+  const post = (ua, body) => fetch(`${base}/api/visit`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify(body) });
+  await post(iphone, { slug, event: 'view' });
+  await post(iphone, { slug, event: 'view' });                                    // same device again: counted once
+  await post(iphone, { slug, event: 'open' });
+  await post(pixel, { slug, event: 'view', hints: { model: 'Pixel 9', platform: 'Android', platformVersion: '15.0.0' } });
+  await post('Mozilla/5.0 (compatible; Googlebot/2.1)', { slug, event: 'view' });  // crawler: ignored
+  await post(iphone, { slug: "x' OR 1=1--", event: 'view' });                      // junk link: ignored
+  const vl = await call('GET', `gifts/${id}/visits`, { key });
+  const v = vl.data.visits || [];
+  ok(vl.status === 200 && v.length === 3, `visit log records 3 visits (${v.map((x) => x.event + ': ' + x.device).join(' | ')})`);
+  ok(v.some((x) => x.device === 'iPhone' && x.os === 'iOS 18.1' && x.browser === 'Safari' && x.event === 'open'), 'visit log describes the iPhone and the gift being opened');
+  ok(v.some((x) => x.device === 'Android phone (Pixel 9)' && x.os === 'Android 15'), 'visit log uses the phone model when the browser shares it');
+  ok((await call('GET', `gifts/${id}/visits`, { key: 'wrong' })).status === 404, 'only the creator can see the visit log');
+}
 async function call(method, path, { key, body, raw, type } = {}) {
   const headers = {};
   if (builderKey) headers['x-builder-key'] = builderKey;
@@ -65,6 +83,7 @@ if (freeMode) {
   ok(locked.data.locked === true && !('photos' in locked.data.gift), 'gift is locked before the date');
   ok((await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, unlock: { date: iso(-1), tz: 'Asia/Kolkata' } } } })).status === 200, 'can edit after publishing');
   ok((await call('GET', `view/${slug}`)).data.locked === false, 'opens once the date has started');
+  await visitChecks(slug);
 } else if (testMode) {
   const co = await call('POST', `gifts/${id}/checkout`, { key, body: { slug, email: 'buyer@example.com', phone: '+91 98765 43210' } });
   ok(co.status === 200 && co.data.orderId, 'checkout creates an order');
@@ -88,6 +107,7 @@ if (freeMode) {
   await call('DELETE', `gifts/${other.data.id}`, { key: other.data.key });
 
   ok((await call('POST', 'report', { body: { slug, reason: 'Something else', details: 'smoke test' } })).status === 200, 'visitors can report a gift');
+  await visitChecks(slug);
 } else {
   console.log('  – payment steps skipped (real payments are configured)');
 }

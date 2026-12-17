@@ -77,13 +77,14 @@ addEventListener('resize',fitPhone);
 
 /* ---------- editor UI ---------- */
 function renderTabs(){
+  if(active==='visits'&&meta.status!=='paid') active='basics';
   $('#tabs').innerHTML = ORDER.map(id=>{
     const off = id!=='basics' && !state.show[id];
     return `<button class="tab" role="tab" data-id="${id}" aria-selected="${id===active}">${off?'<span class="off" title="Hidden"></span>':''}${SCHEMA[id].label}</button>`;
-  }).join('');
+  }).join('') + (meta.status==='paid' ? `<button class="tab tab-visits" role="tab" data-id="visits" aria-selected="${active==='visits'}">Visits</button>` : '');
   $('#tabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
     active=b.dataset.id; renderTabs(); renderPanel();
-    if(active!=='basics') postGoto(active);
+    if(active!=='basics'&&active!=='visits') postGoto(active);
   });
   const sel=$('#jump');
   sel.innerHTML = ORDER.filter(id=>id!=='basics'&&state.show[id]).map(id=>`<option value="${id}">${SCHEMA[id].label}</option>`).join('');
@@ -386,6 +387,7 @@ function wireSlots(p){
 }
 
 function renderPanel(){
+  if(active==='visits') return renderVisits();
   const S=SCHEMA[active], p=$('#panel');
   let h = `<div class="p-head"><h2>${S.title}</h2>`;
   if(active!=='basics') h += `<button class="toggle" role="switch" aria-checked="${state.show[active]}" id="shown"><span class="sw"></span>${state.show[active]?'Shown':'Hidden'}</button>`;
@@ -599,6 +601,49 @@ function toast(msg,warn){
 }
 
 /* ---------- top bar ---------- */
+/* ---------- Visits: when the published link was opened, and on what kind of device ---------- */
+let visitsData=null;
+const visitTime=t=>new Date(t).toLocaleString([], {day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+function ago(t){ const s=Math.round((Date.now()-t)/1000); if(s<60) return 'just now'; const m=Math.round(s/60); if(m<60) return `${m} min ago`;
+  const h=Math.round(m/60); if(h<24) return `${h} hour${h===1?'':'s'} ago`; const d=Math.round(h/24); return `${d} day${d===1?'':'s'} ago`; }
+const deviceIcon=d=>/iPhone|Android phone/.test(d)?'📱':/iPad|tablet/.test(d)?'📲':'💻';
+async function renderVisits(){
+  const p=$('#panel');
+  const head=`<div class="p-head"><h2>Visits</h2><button class="ghost-btn" id="v-refresh" type="button">Refresh</button></div>
+    <p class="p-desc">Each time your gift link is opened. It shows the kind of device, not who it was or where. Your own visits on this device aren't counted.</p>`;
+  if(!visitsData){ p.innerHTML=head+`<p class="hint">Loading…</p>`; }
+  try{ visitsData=await api(`gifts/${session.id}/visits`); }catch(e){ visitsData={visits:[],error:e.message}; }
+  if(active!=='visits') return;
+  const v=visitsData.visits||[], views=v.filter(x=>x.event==='view'), opens=v.filter(x=>x.event==='open');
+  const devices=new Set(v.map(x=>`${x.device}|${x.os}|${x.browser}`)).size;
+  let h=head;
+  if(visitsData.error) h+=`<p class="empty-note">${esc(visitsData.error)}</p>`;
+  h+=`<div class="v-stats">
+      <div><b>${views.length}</b><span>link opened</span></div>
+      <div><b>${opens.length}</b><span>gift opened</span></div>
+      <div><b>${devices}</b><span>device${devices===1?'':'s'}</span></div>
+    </div>`;
+  if(v.length){
+    const first=v[v.length-1];
+    h+=`<p class="hint" style="margin:-4px 0 14px">First opened ${esc(visitTime(first.at))} (${ago(first.at)}).</p>
+      <button class="ghost-btn" id="v-csv" type="button" style="margin-bottom:14px">Download as CSV</button>
+      <ol class="v-list">${v.map(x=>`<li class="v-item ${x.event}">
+        <span class="v-ic" aria-hidden="true">${deviceIcon(x.device)}</span>
+        <div><b>${x.event==='open'?'Opened the gift':'Opened the link'}</b>
+          <span class="v-dev">${esc(x.device)}${x.os?' · '+esc(x.os):''}${x.browser?' · '+esc(x.browser):''}</span></div>
+        <time title="${esc(new Date(x.at).toString())}">${esc(visitTime(x.at))}<small>${ago(x.at)}</small></time></li>`).join('')}</ol>`;
+  } else if(!visitsData.error) h+=`<p class="empty-note">No visits yet. When someone opens your link, it shows up here.</p>`;
+  h+=`<p class="hint" style="margin-top:14px">“Opened the link” means they saw the page (or the countdown). “Opened the gift” means they pressed Open your gift. Repeat visits from the same device within 10 minutes count once. Link previews in WhatsApp and similar apps aren't counted.</p>`;
+  p.innerHTML=h;
+  $('#v-refresh').onclick=()=>renderVisits();
+  const csv=$('#v-csv'); if(csv) csv.onclick=()=>{
+    const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
+    const rows=[['time','event','device','system','browser'],...v.map(x=>[new Date(x.at).toISOString(),x.event==='open'?'opened gift':'opened link',x.device,x.os,x.browser])];
+    const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
+    const a=document.createElement('a'); a.href=url; a.download=`visits-${meta.slug||'gift'}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  };
+}
+
 function renderTop(){
   const price=`₹${siteCfg.priceInr}`;
   const pub=$('#publish'), live=$('#live');
@@ -691,7 +736,7 @@ async function publish(){
     dirty=true; await saveNow();
     const order=await api(`gifts/${session.id}/checkout`,{method:'POST',body:{slug,email,phone}});
     meta.email=email; meta.phone=phone;
-    if(order.published){ meta.status='paid'; meta.slug=order.slug; meta.url=order.url; remember(); renderTop(); $('#dlg-publish').close(); return showLive(order.url,true); }
+    if(order.published){ meta.status='paid'; meta.slug=order.slug; meta.url=order.url; remember(); renderTop(); renderTabs(); $('#dlg-publish').close(); return showLive(order.url,true); }
     if(order.alreadyPaid){ $('#dlg-publish').close(); return showLive(order.url); }
     go.textContent='Waiting for payment…';
     let paid;
@@ -700,7 +745,7 @@ async function publish(){
     if(!paid){ err.textContent=`Payment cancelled. Your link name is held for 20 minutes.`; go.disabled=false; go.textContent=goLabel(); return; }
     go.textContent='Confirming payment…';
     const v=await api(`gifts/${session.id}/verify`,{method:'POST',body:paid});
-    meta.status='paid'; meta.slug=v.slug; meta.url=v.url; remember(); renderTop();
+    meta.status='paid'; meta.slug=v.slug; meta.url=v.url; remember(); renderTop(); renderTabs();
     $('#dlg-publish').close(); showLive(v.url,true);
   }catch(e){
     err.textContent=e.message; go.disabled=false; go.textContent=goLabel();

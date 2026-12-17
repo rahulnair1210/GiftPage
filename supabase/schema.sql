@@ -56,3 +56,17 @@ as $$
 $$;
 revoke all on function public.gift_storage_used(text) from public, anon, authenticated;
 grant execute on function public.gift_storage_used(text) to service_role;
+
+-- Visit log: one row each time a published gift link is opened ('view') or the gift itself is opened ('open').
+-- Stores time and a device description only (no IP address, no location). Deleted together with its gift.
+create table if not exists public.visits (
+  id         bigint generated always as identity primary key,
+  gift_id    text not null references public.gifts(id) on delete cascade,
+  event      text not null check (event in ('view','open')),
+  device     text,
+  os         text,
+  browser    text,
+  created_at timestamptz not null default now()
+);
+create index if not exists visits_gift_idx on public.visits (gift_id, created_at desc);
+alter table public.visits enable row level security;

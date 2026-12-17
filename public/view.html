@@ -62,7 +62,24 @@
   if (d.error === 'not_found') return page('No show tonight', "There's no gift at this link. Check that you copied the whole link.", d.private ? '' : '<a href="/">Make your own</a>');
   if (d.error === 'removed') return page('This page was taken down', 'The gift at this link is no longer available.', d.private ? '' : '<a href="/">Go to the home page</a>');
   main.innerHTML = '';
+  /* visit log: tells the gift's creator when the link was opened, and on what kind of device (no IP or location).
+     Skipped on the creator's own devices so their checks don't fill the list. */
+  function mine() {
+    try { if (localStorage.getItem('giftpage:builder')) return true;
+      return (JSON.parse(localStorage.getItem('giftpage:gifts')) || []).some(function (g) { return g.slug === slug; }); } catch (e) { return false; }
+  }
+  var hints = {};
+  try { if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues)
+    navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']).then(function (h) { hints = { model: h.model, platform: h.platform, platformVersion: h.platformVersion }; }).catch(function () {}); } catch (e) {}
+  function logVisit(event) {
+    if (mine()) return;
+    setTimeout(function () {   // a moment for the device details to arrive
+      try { fetch('/api/visit', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: slug, event: event, hints: hints }) }).catch(function () {}); } catch (e) {}
+    }, 300);
+  }
+  logVisit('view');
   window.renderGift(d.gift, {
+    onOpen: function () { logVisit('open'); },
     serverNow: d.serverNow,
     loadFull: async function(){ var x = await load(); return x && !x.locked && x.gift ? x.gift : null; },
     footerHTML: d.private ? '' : ' · <a href="/">Made with ' + (window.SITE ? SITE.brand : 'Giftpage') + '</a> · <button class="report" type="button">Report</button>'
