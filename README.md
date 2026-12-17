@@ -18,6 +18,8 @@ Sell personalised birthday websites. People build a gift for free, pay once to p
 - Publishing: buyers pick their link name, pay with Razorpay (UPI, cards, netbanking, wallets) and get the link by email.
 - A photo puzzle: solving it turns the sky to night and reveals your message. A "Solve it for me" button appears if they get stuck.
 - A background song: buyers upload an MP3 or M4A (up to 15 MB). It starts when the gift is opened, plays across every section, loops, and has a pause button.
+- Astronaut couple on the Photo galaxy: two astronauts holding hands orbit the photo sphere, with faces cut from a photo you choose (drag a circle onto each face in the builder).
+- Candles after the puzzle: a cake rises, they blow into the microphone (or tap) to put the candles out, confetti bursts, and a surprise photo with a caption is revealed.
 - A real lock. Before the opening time the server sends only the countdown. Photos and messages are released after midnight in the chosen time zone, so changing a phone's clock does nothing.
 - Edits after publishing go live immediately. Buyers can delete a gift and all its photos.
 - A Razorpay webhook publishes gifts even if the buyer closes the tab mid-payment.

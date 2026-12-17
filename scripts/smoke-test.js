@@ -108,6 +108,16 @@ ok((await call('GET', `gifts/${id}`, { key })).status === 200, 'the gift is stil
 const xss = await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, name: '<img src=x onerror=alert(1)>', photos: ['javascript:alert(1)'] } } });
 const xg = await call('GET', `gifts/${id}`, { key });
 ok(xss.status === 200 && xg.data.gift.config.photos.length === 0, 'script URLs in photos are dropped');
+// astronaut faces and the candle surprise: unsafe addresses dropped, numbers kept in range, older gifts unchanged
+await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, galaxy: { astroCount: 9, astroPhoto: 'javascript:alert(1)', astroFaces: [{ x: 5, y: -2, r: 99 }, { x: 'abc' }] },
+  puzzle: { candles: true, surprise: 'https://evil.example/x.jpg', caption: 'Hi {name}' } } } });
+const ag = (await call('GET', `gifts/${id}`, { key })).data.gift.config;
+ok(ag.galaxy.astroCount === 2 && ag.galaxy.astroPhoto === '' && ag.galaxy.astroFaces[0].x === 1 && ag.galaxy.astroFaces[0].y === 0 && ag.galaxy.astroFaces[0].r === 0.5 && ag.galaxy.astroFaces[1].x === 0.65,
+  'astronaut settings are clamped and unsafe photo addresses dropped');
+ok(ag.puzzle.candles === true && ag.puzzle.surprise === '' && ag.puzzle.caption === 'Hi {name}', 'candle settings saved, outside photo address dropped');
+await call('PUT', `gifts/${id}`, { key, body: { config: { name: 'Old gift' } } });
+const og = (await call('GET', `gifts/${id}`, { key })).data.gift.config;
+ok(og.galaxy.astroCount === 0 && og.puzzle.candles === false, 'gifts saved before these features keep them switched off');
 await call('PUT', `gifts/${id}`, { key, body: { config: cfg } });
 
 ok((await call('GET', 'cron/cleanup')).status === 401, 'clean-up job refuses requests without the secret');

@@ -12,14 +12,15 @@ function makeDefaults(daysAhead=7){
   show: { curtain:true, age:false, puzzle:true, birthday:true, polaroids:true, sketchbook:true, galaxy:true, chat:true },
   unlock:   { date: '', tz: 'Asia/Kolkata' },
   curtain:  { title: 'Now showing', subtitle: 'Dropping on {date}', ticker: 'Save the date', label: 'A little something for', button: 'Open your gift' },
-  puzzle:   { title: 'Put me back together', size: 3, photo: '', message: 'Every piece of my life is better with you in it.', closing: 'Happy birthday, {name}' },
+  puzzle:   { title: 'Put me back together', size: 3, photo: '', message: 'Every piece of my life is better with you in it.', closing: 'Happy birthday, {name}',
+              candles: true, wish: 'Make a wish, then blow out the candles', surprise: '', caption: 'I hope every wish comes true, {name}' },
   age:      { age: 25, above: 'Today, {name} turns', below: 'and somehow gets better every single year.' },
   birthday: { date: 'Oct 2', first: 'Happy', second: 'Birthday',
               wish: 'Wishing you a day filled with love, laughter, and all the happiness your heart can hold. May this year bring you endless joy and unforgettable memories. Happy Birthday!',
               footer: 'Made for you' },
   polaroids:{ title: 'Proof you light up every room', flowers: true, butterflies: true, count: 7, items: ['that one summer','best day ever','us, obviously','golden hour','never growing up','my favourite human'] },
   sketchbook:{ title: '{name}’s sketchbook', pages: 6, cover: '', photos: {}, items: ['it would’ve been you','may the flowers remind us why the rain was so necessary','you make ordinary days feel like a holiday','stay a little weird','here’s to the next chapter','forever my favourite story'] },
-  galaxy:   { title: 'Every version of {name}', shooting: true, items: ['Baddie','Angel','Dreamgirl','Sweetheart','Icon','Stunner','Sunshine','Bestie','Queen','Firecracker','Cutie'] },
+  galaxy:   { title: 'Every version of {name}', shooting: true, astroCount: 2, astroPhoto: '', astroFaces: [{x:.35,y:.4,r:.12},{x:.65,y:.4,r:.12}], items: ['Baddie','Angel','Dreamgirl','Sweetheart','Icon','Stunner','Sunshine','Bestie','Queen','Firecracker','Cutie'] },
   chat:     { contact: 'Sweet {name}', items: ['Happpyyyyy birthday love','I wanted this one to be extra special','so I made you a little something','I hope it puts the biggest smile on your face 😊','Happpyyyy bday, {name} 🎂'] }
 };
   const d=new Date(); d.setDate(d.getDate()+daysAhead); base.unlock.date=isoDate(d);

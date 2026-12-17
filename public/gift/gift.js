@@ -11,6 +11,25 @@ function placeholder(i){var a=PLACEHOLDER_PAIRS[i%10][0],b=PLACEHOLDER_PAIRS[i%1
 var PLACEHOLDERS=[];for(var pi_=0;pi_<12;pi_++)PLACEHOLDERS.push(placeholder(pi_));
 window.GIFT_PLACEHOLDERS=PLACEHOLDERS;
 
+/* default puzzle picture (a birthday cake), also used as the builder's thumbnail */
+var CAKE=(function(){
+  var b='',cols=['#ff7a9c','#ffc24f','#7fc8ff','#9be3b0','#c79bff'];
+  for(var i=0;i<9;i++){var x=10+i*44;b+='<path d="M'+x+' 34 L'+(x+40)+' 34 L'+(x+20)+' 74Z" fill="'+cols[i%5]+'"/>'}
+  var conf='';for(var c=0;c<34;c++){var cx=(c*97)%400,cy=90+(c*53)%180;conf+='<rect x="'+cx+'" y="'+cy+'" width="6" height="11" rx="2" fill="'+cols[c%5]+'" transform="rotate('+((c*37)%90)+' '+cx+' '+cy+')" opacity=".75"/>'}
+  var candles='';for(var k=0;k<5;k++){var x2=150+k*25;candles+='<rect x="'+x2+'" y="150" width="9" height="40" rx="3" fill="'+(k%2?'#7fc8ff':'#ff7a9c')+'"/><rect x="'+x2+'" y="160" width="9" height="5" fill="#fff" opacity=".7"/><rect x="'+x2+'" y="174" width="9" height="5" fill="#fff" opacity=".7"/><ellipse cx="'+(x2+4.5)+'" cy="139" rx="6" ry="11" fill="url(#fl)"/>'}
+  var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1b5e"/><stop offset=".55" stop-color="#7b3f8f"/><stop offset="1" stop-color="#f08a7a"/></linearGradient><radialGradient id="fl" cx=".5" cy=".65" r=".6"><stop offset="0" stop-color="#fff6c4"/><stop offset=".55" stop-color="#ffc24f"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient></defs>'+
+    '<rect width="400" height="400" fill="url(#bg)"/><path d="M0 30 Q200 60 400 30" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>'+b+conf+
+    '<ellipse cx="60" cy="150" rx="34" ry="42" fill="#ff7a9c"/><path d="M60 192 q-8 40 6 80" stroke="#fff" stroke-width="1.5" fill="none"/><ellipse cx="50" cy="135" rx="8" ry="12" fill="#fff" opacity=".35"/>'+
+    '<ellipse cx="345" cy="130" rx="32" ry="40" fill="#ffc24f"/><path d="M345 170 q10 40 -4 90" stroke="#fff" stroke-width="1.5" fill="none"/><ellipse cx="335" cy="116" rx="7" ry="11" fill="#fff" opacity=".35"/>'+
+    '<rect x="0" y="330" width="400" height="70" fill="#5a2c3c"/><rect x="0" y="330" width="400" height="8" fill="#7a3f52"/>'+
+    '<ellipse cx="200" cy="332" rx="140" ry="14" fill="#f3e9f7"/>'+
+    '<rect x="95" y="250" width="210" height="80" rx="10" fill="#fff4e6"/><path d="M95 262 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 V250 H95Z" fill="#ff7a9c"/>'+
+    '<circle cx="125" cy="300" r="5" fill="#7fc8ff"/><circle cx="170" cy="306" r="5" fill="#ffc24f"/><circle cx="215" cy="298" r="5" fill="#9be3b0"/><circle cx="262" cy="305" r="5" fill="#c79bff"/>'+
+    '<rect x="130" y="188" width="140" height="64" rx="9" fill="#ffe1ea"/><path d="M130 198 q12 18 23 0 q12 18 23 0 q12 18 23 0 q12 18 23 0 q12 18 23 0 q12 18 23 0 V188 H130Z" fill="#ffc24f"/>'+
+    candles+'<circle cx="320" cy="60" r="3" fill="#fff"/><circle cx="90" cy="96" r="2" fill="#fff"/><circle cx="270" cy="92" r="2.5" fill="#fff"/></svg>';
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})();
+window.GIFT_PUZZLE_DEFAULT=CAKE;
+
 window.renderGift=function(G,opts){
 opts=opts||{};
 var NAME=G.name||'';
@@ -34,30 +53,14 @@ I.age=function(sec){var el=sec.querySelector('.age-num'),to=+G.age.age||0,done=f
     (function step(n){var k=Math.min(1,(n-t0)/d),e=1-Math.pow(1-k,4);el.textContent=Math.round(to*e);if(k<1)requestAnimationFrame(step)})(t0)},.45)};
 
 /* ---- photo puzzle: swap pieces back into place; solving it turns the sky to night and reveals a message ---- */
-var CAKE=(function(){
-  var b='',cols=['#ff7a9c','#ffc24f','#7fc8ff','#9be3b0','#c79bff'];
-  for(var i=0;i<9;i++){var x=10+i*44;b+='<path d="M'+x+' 34 L'+(x+40)+' 34 L'+(x+20)+' 74Z" fill="'+cols[i%5]+'"/>'}
-  var conf='';for(var c=0;c<34;c++){var cx=(c*97)%400,cy=90+(c*53)%180;conf+='<rect x="'+cx+'" y="'+cy+'" width="6" height="11" rx="2" fill="'+cols[c%5]+'" transform="rotate('+((c*37)%90)+' '+cx+' '+cy+')" opacity=".75"/>'}
-  var candles='';for(var k=0;k<5;k++){var x2=150+k*25;candles+='<rect x="'+x2+'" y="150" width="9" height="40" rx="3" fill="'+(k%2?'#7fc8ff':'#ff7a9c')+'"/><rect x="'+x2+'" y="160" width="9" height="5" fill="#fff" opacity=".7"/><rect x="'+x2+'" y="174" width="9" height="5" fill="#fff" opacity=".7"/><ellipse cx="'+(x2+4.5)+'" cy="139" rx="6" ry="11" fill="url(#fl)"/>'}
-  var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1b5e"/><stop offset=".55" stop-color="#7b3f8f"/><stop offset="1" stop-color="#f08a7a"/></linearGradient><radialGradient id="fl" cx=".5" cy=".65" r=".6"><stop offset="0" stop-color="#fff6c4"/><stop offset=".55" stop-color="#ffc24f"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient></defs>'+
-    '<rect width="400" height="400" fill="url(#bg)"/><path d="M0 30 Q200 60 400 30" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>'+b+conf+
-    '<ellipse cx="60" cy="150" rx="34" ry="42" fill="#ff7a9c"/><path d="M60 192 q-8 40 6 80" stroke="#fff" stroke-width="1.5" fill="none"/><ellipse cx="50" cy="135" rx="8" ry="12" fill="#fff" opacity=".35"/>'+
-    '<ellipse cx="345" cy="130" rx="32" ry="40" fill="#ffc24f"/><path d="M345 170 q10 40 -4 90" stroke="#fff" stroke-width="1.5" fill="none"/><ellipse cx="335" cy="116" rx="7" ry="11" fill="#fff" opacity=".35"/>'+
-    '<rect x="0" y="330" width="400" height="70" fill="#5a2c3c"/><rect x="0" y="330" width="400" height="8" fill="#7a3f52"/>'+
-    '<ellipse cx="200" cy="332" rx="140" ry="14" fill="#f3e9f7"/>'+
-    '<rect x="95" y="250" width="210" height="80" rx="10" fill="#fff4e6"/><path d="M95 262 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 q15 22 30 0 V250 H95Z" fill="#ff7a9c"/>'+
-    '<circle cx="125" cy="300" r="5" fill="#7fc8ff"/><circle cx="170" cy="306" r="5" fill="#ffc24f"/><circle cx="215" cy="298" r="5" fill="#9be3b0"/><circle cx="262" cy="305" r="5" fill="#c79bff"/>'+
-    '<rect x="130" y="188" width="140" height="64" rx="9" fill="#ffe1ea"/><path d="M130 198 q12 18 23 0 q12 18 23 0 q12 18 23 0 q12 18 23 0 q12 18 23 0 q12 18 23 0 V188 H130Z" fill="#ffc24f"/>'+
-    candles+'<circle cx="320" cy="60" r="3" fill="#fff"/><circle cx="90" cy="96" r="2" fill="#fff"/><circle cx="270" cy="92" r="2.5" fill="#fff"/></svg>';
-  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})();
-window.GIFT_PUZZLE_DEFAULT=CAKE;
+
 function puzzleSrc(){var z=G.puzzle||{};return z.photo||(G.photos&&G.photos.length?ph(0):CAKE)}
 B.puzzle=function(){var z=G.puzzle||{},n=+z.size===4?4:3;
   return '<section id="s-puzzle" class="s-puzzle" aria-label="Photo puzzle"><div class="pz-sky" aria-hidden="true"><div class="pz-stars"></div><div class="pz-moon"><i></i><i></i><i></i></div></div>'+
     '<div class="pz-wrap"><div class="pz-head"><h2 class="display">'+t(z.title||'Put me back together')+'</h2><p class="pz-sub">Tap two pieces to swap them, or drag one onto another.</p></div>'+
     '<div class="pz-frame"><div class="pz-board" style="--n:'+n+'" role="group" aria-label="Photo puzzle, '+n+' by '+n+'"><div class="pz-full" aria-hidden="true"></div></div></div>'+
     '<div class="pz-bar"><span class="pz-moves" aria-live="polite">0 moves</span><button class="pz-btn pz-peek" type="button">Peek</button><button class="pz-btn pz-help" type="button" hidden>Solve it for me</button></div>'+
-    '<div class="pz-msg" aria-live="polite"><p class="pz-line hand">'+t(z.message)+'</p><p class="pz-sign">'+t(z.closing)+'</p><button class="pz-btn pz-again" type="button">Play again</button></div></div></section>'};
+    '<div class="pz-msg" aria-live="polite"><p class="pz-line hand">'+t(z.message)+'</p><p class="pz-sign">'+t(z.closing)+'</p><button class="pz-btn pz-again" type="button">Play again</button></div>'+candlesHTML()+'</div></section>'};
 I.puzzle=function(sec){
   var z=G.puzzle||{},n=+z.size===4?4:3,N=n*n,src=puzzleSrc(),board=sec.querySelector('.pz-board'),full=sec.querySelector('.pz-full');
   var pieces=[],slots=[],sel=null,moves=0,done=false,started=0,movesEl=sec.querySelector('.pz-moves'),help=sec.querySelector('.pz-help');
@@ -89,7 +92,7 @@ I.puzzle=function(sec){
   function check(){if(slots.every(function(v,i){return v===i}))solved()}
   function solved(){done=true;select(null);help.hidden=true;board.classList.add('done');
     pieces.forEach(function(el){el.disabled=true});
-    setTimeout(function(){sec.classList.add('night')},450)}
+    setTimeout(function(){sec.classList.add('night');sec.dispatchEvent(new Event('pz-solved'))},450)}
   /* pointer: a short press is a tap; moving more than a few pixels drags the piece onto another */
   var drag=null;
   board.addEventListener('pointerdown',function(e){var el=e.target.closest('.pz-piece');if(!el||done)return;
@@ -109,9 +112,66 @@ I.puzzle=function(sec){
   var peekT;sec.querySelector('.pz-peek').onclick=function(){board.classList.add('peek');clearTimeout(peekT);peekT=setTimeout(function(){board.classList.remove('peek')},1600)};
   help.onclick=function(){help.hidden=true;var i=0;
     (function step(){if(done)return;while(i<N&&slots[i]===i)i++;if(i>=N)return;var j=slots.indexOf(i);var t3=slots[i];slots[i]=slots[j];slots[j]=t3;place();setTimeout(function(){check();if(!done)step()},reduce?0:260)})()};
-  sec.querySelector('.pz-again').onclick=function(){sec.classList.remove('night');board.classList.remove('done');done=false;moves=0;started=0;setMoves();
+  sec.querySelector('.pz-again').onclick=function(){sec.dispatchEvent(new Event('pz-reset'));sec.classList.remove('night');board.classList.remove('done');done=false;moves=0;started=0;setMoves();
     pieces.forEach(function(el){el.disabled=false});setTimeout(function(){shuffle();place()},300)};
-  shuffle();layout();setMoves();addEventListener('resize',layout)};
+  shuffle();layout();setMoves();addEventListener('resize',layout);initCandles(sec)};
+
+/* ---- after the puzzle: blow out the candles (mic or tap), then a surprise photo ---- */
+function candlesHTML(){var z=G.puzzle||{};if(!z.candles)return '';
+  var c='';for(var i=0;i<5;i++)c+='<button class="pz-candle" type="button" aria-label="Blow out candle '+(i+1)+'"><i class="flame"></i><i class="smoke"></i></button>';
+  return '<div class="pz-party"><div class="pz-cakegroup">'+
+    '<div class="pz-pop"><p class="pz-wish hand">'+t(z.wish||'Make a wish, then blow out the candles')+'</p>'+
+      '<div class="pz-acts"><button class="pz-btn pz-mic" type="button">🎤 Blow into the mic</button><button class="pz-btn pz-tap" type="button">Tap to blow</button></div>'+
+      '<span class="pz-meter" hidden><i></i></span><small class="pz-hint" aria-live="polite"></small></div>'+
+    '<div class="pz-cake" role="group" aria-label="Birthday cake"><div class="pz-candles">'+c+'</div><div class="pz-tier top"></div><div class="pz-tier bottom"></div><div class="pz-plate"></div></div>'+
+    '</div><figure class="pz-surprise"><img alt="" src="'+(z.surprise||ph(1))+'"><figcaption class="hand">'+t(z.caption||'')+'</figcaption></figure>'+
+    '<div class="pz-confetti" aria-hidden="true"></div></div>'}
+function initCandles(sec){
+  var party=sec.querySelector('.pz-party');if(!party)return;
+  var cake=party.querySelector('.pz-cake'),candles=[].slice.call(party.querySelectorAll('.pz-candle')),hint=party.querySelector('.pz-hint'),
+      meter=party.querySelector('.pz-meter'),bar=meter.querySelector('i'),mic=null,timers=[];
+  function later(fn,ms){timers.push(setTimeout(fn,ms))}
+  function lit(){return candles.filter(function(c){return !c.classList.contains('out')})}
+  function blow(c){if(c.classList.contains('out'))return;c.classList.add('out');c.setAttribute('aria-label','Candle blown out');if(!lit().length)allOut()}
+  function stopMic(){if(!mic)return;try{mic.stream.getTracks().forEach(function(tr){tr.stop()});mic.ctx.close()}catch(e){}cancelAnimationFrame(mic.raf);mic=null;meter.hidden=true;cake.classList.remove('wind')}
+  function allOut(){stopMic();sec.classList.add('blown');hint.textContent='';
+    later(function(){confetti()},350);later(function(){sec.classList.add('surprise')},1700)}
+  function confetti(){var box=party.querySelector('.pz-confetti'),cols=['#ff7a9c','#ffc24f','#7fc8ff','#9be3b0','#c79bff','#fff'],h='';
+    for(var i=0;i<70;i++){var x=(Math.random()*2-1)*260,y=-(120+Math.random()*220),d=(1.6+Math.random()*1.2).toFixed(2);
+      h+='<i style="--x:'+x.toFixed(0)+'px;--y:'+y.toFixed(0)+'px;--r:'+(Math.random()*720-360).toFixed(0)+'deg;background:'+cols[i%6]+';animation-duration:'+d+'s;animation-delay:'+(Math.random()*.15).toFixed(2)+'s"></i>'}
+    box.innerHTML=h;later(function(){box.innerHTML=''},3200)}
+  candles.forEach(function(c){c.onclick=function(){blow(c)}});
+  party.querySelector('.pz-tap').onclick=function(){lit().forEach(function(c,i){later(function(){blow(c)},i*140)})};
+  party.querySelector('.pz-mic').onclick=async function(){
+    if(mic)return;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){hint.textContent="This browser can't use the microphone. Tap the candles instead.";return}
+    hint.textContent='Allow the microphone, then blow…';
+    /* create the audio context inside the tap, before waiting for permission, or browsers start it paused (silent) */
+    var AC=window.AudioContext||window.webkitAudioContext,ctx=new AC();
+    try{var stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:false}})}
+    catch(e){try{ctx.close()}catch(x){}hint.textContent="No microphone? Tap the candles instead.";return}
+    try{await ctx.resume()}catch(e){}
+    var an=ctx.createAnalyser();an.fftSize=1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    /* a blow is a sustained rush of noise clearly louder than the room: listen to the room for half a second first,
+       then react to anything well above it that lasts ~100 ms (adapts to quiet mics and to the song playing nearby) */
+    var data=new Float32Array(an.fftSize),loud=0,lastOut=0,started=performance.now(),amb=0,calN=0,thr=.05;
+    mic={stream:stream,ctx:ctx,raf:0};meter.hidden=false;hint.textContent='Getting ready…';
+    (function listen(n){if(!mic)return;an.getFloatTimeDomainData(data);var s=0;for(var i=0;i<data.length;i++)s+=data[i]*data[i];
+      var rms=Math.sqrt(s/data.length);
+      if(n-started<500){amb+=rms;calN++;mic.raf=requestAnimationFrame(listen);return}
+      if(calN){amb=amb/calN;calN=0;hint.textContent='Blow now! 🌬️'}
+      thr=Math.max(.045,Math.min(.2,amb*4));                 // capped, in case they started blowing while it was listening to the room
+      if(rms<thr*.5)amb=amb*.97+rms*.03;                     // keep tracking the room while it's quiet
+      bar.style.width=Math.min(100,rms/thr*70)+'%';
+      loud=rms>thr?loud+1:Math.max(0,loud-2);cake.classList.toggle('wind',rms>thr*.6);
+      if(loud>=6&&n-lastOut>170){var l=lit();if(l.length){blow(l[Math.floor(Math.random()*l.length)]);lastOut=n}}
+      if(mic&&n-started>12000&&lit().length===candles.length)hint.textContent="Can't hear you? Blow closer, or tap the candles.";
+      if(mic)mic.raf=requestAnimationFrame(listen)})(performance.now())};
+  sec.addEventListener('pz-solved',function(){later(function(){sec.classList.add('cake');
+      later(function(){var r=party.getBoundingClientRect();if(r.top>innerHeight*.6)party.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'})},400)},3000)});
+  sec.addEventListener('pz-reset',function(){timers.forEach(clearTimeout);timers=[];stopMic();sec.classList.remove('cake','blown','surprise');
+    candles.forEach(function(c,i){c.classList.remove('out');c.setAttribute('aria-label','Blow out candle '+(i+1))});hint.textContent='';party.querySelector('.pz-confetti').innerHTML=''})}
 
 /* ---- happy birthday ---- */
 B.birthday=function(){var b=G.birthday;return '<section id="s-birthday" class="s-bday" aria-label="Happy birthday"><div class="bday-text"><p class="bday-date">'+t(b.date)+'</p><h1 class="bday-h display"><span class="l1">'+t(b.first)+'</span><span class="l2">'+t(b.second)+'</span><span class="nm">'+esc(NAME)+'</span></h1><div class="bday-rule"></div><p class="bday-wish">'+t(b.wish)+'</p></div><div class="ribbon" aria-hidden="true"></div></section>'};
@@ -254,10 +314,55 @@ I.sketchbook=function(sec){var book=sec.querySelector('.book'),leaves=[].slice.c
   prev.onclick=function(){go(-1)};next.onclick=function(){go(1)};render()};
 
 /* ---- galaxy ---- */
+/* ---- astronaut couple: float through the galaxy holding hands; faces come from a photo chosen in the builder ---- */
+function astronautSVG(mirror){
+  return '<svg class="astro-svg" viewBox="0 0 120 170"'+(mirror?' style="transform:scaleX(-1)"':'')+' aria-hidden="true">'+
+    '<rect x="26" y="64" width="68" height="56" rx="16" fill="#b9c3d6"/>'+                                    // backpack
+    '<path d="M40 112 Q36 138 42 156" stroke="#eef1f8" stroke-width="18" stroke-linecap="round" fill="none"/>'+ // legs
+    '<path d="M80 112 Q86 136 82 154" stroke="#e4e8f2" stroke-width="18" stroke-linecap="round" fill="none"/>'+
+    '<ellipse cx="43" cy="158" rx="11" ry="7" fill="#8f9ab3"/><ellipse cx="82" cy="156" rx="11" ry="7" fill="#8f9ab3"/>'+
+    '<path d="M36 78 Q20 92 18 110" stroke="#e4e8f2" stroke-width="14" stroke-linecap="round" fill="none"/>'+    // arm down
+    '<circle cx="18" cy="112" r="7.5" fill="#8f9ab3"/>'+
+    '<rect x="30" y="66" width="60" height="58" rx="20" fill="#f7f8fc"/>'+                                     // torso
+    '<rect x="46" y="84" width="28" height="18" rx="5" fill="#dde3ee"/>'+
+    '<circle cx="53" cy="93" r="3" fill="#ff7a9c"/><circle cx="61" cy="93" r="3" fill="#ffc24f"/><circle cx="69" cy="93" r="3" fill="#7fc8ff"/>'+
+    '<path d="M84 78 Q102 80 114 88" stroke="#f1f3f9" stroke-width="14" stroke-linecap="round" fill="none"/>'+   // arm reaching out
+    '<circle cx="114" cy="88" r="7.5" fill="#8f9ab3"/>'+
+    '<circle cx="60" cy="40" r="35" fill="#fbfcff" stroke="#cfd6e4" stroke-width="3"/>'+                       // helmet
+    '<circle cx="60" cy="42" r="26.5" fill="#1b2140"/>'+
+    '<rect x="57" y="1" width="6" height="9" rx="3" fill="#cfd6e4"/><circle cx="60" cy="2" r="3.5" fill="#ff7a9c"/>'+
+    '</svg>'}
+function astroCount(){var g=G.galaxy||{};return Math.max(0,Math.min(2,+g.astroCount||0))}
+function astroHTML(){var n=astroCount();if(!n)return '';
+  var one=function(i){return '<div class="astro a'+i+'">'+astronautSVG(i===1)+'<div class="astro-face'+((G.galaxy.astroPhoto)?'':' glass')+'" data-i="'+i+'"></div></div>'};
+  return '<div class="astro-layer" aria-hidden="true"><div class="astro-couple n'+n+'">'+one(0)+(n>1?one(1)+'<div class="astro-heart">♥</div>':'')+'</div></div>'}
+/* place face circle {x,y,r} (fractions of the photo; r relative to its width) inside a round visor of any size */
+function faceCSS(el,f,aspect){var r=Math.max(.02,Math.min(.5,+f.r||.12)),x=+f.x,y=+f.y,a=aspect||1;
+  var dx=2*r-1,dy=2*r-a;if(Math.abs(dy)<1e-3)dy=1e-3;
+  el.style.backgroundSize=(100/(2*r))+'% auto';
+  el.style.backgroundPosition=((r-x)/dx*100)+'% '+((r-y*a)/dy*100)+'%'}
+function initAstro(sec){
+  var layer=sec.querySelector('.astro-layer');if(!layer)return;
+  var g=G.galaxy,src=g.astroPhoto,faces=g.astroFaces||[];
+  if(src){var im=new Image();im.onload=function(){var a=im.naturalHeight/im.naturalWidth||1;
+      layer.querySelectorAll('.astro-face').forEach(function(el){var f=faces[+el.dataset.i]||{x:.5,y:.4,r:.15};
+        el.style.backgroundImage='url("'+src+'")';faceCSS(el,f,a)})};im.src=src}
+  /* they orbit the photo sphere: behind it across the top, in front of it (and a little bigger) across the bottom */
+  var couple=layer.querySelector('.astro-couple'),vis=false,t0=performance.now(),front=null;
+  function place(t){var W=layer.clientWidth,H=layer.clientHeight,cw=couple.offsetWidth,ch=couple.offsetHeight,R=Math.min(W*.36,H*.3);
+    var rx=Math.max(0,Math.min(W/2-cw/2-6,R+cw*.7)),ry=Math.max(0,Math.min(H*.44-ch/2-6,R*.78+ch*.45));
+    var th=t*.12+2.2,s=Math.sin(th),k=.84+.16*(s+1)/2,bob=Math.sin(t*1.3)*6,rot=7*Math.sin(t*.35)-6*Math.cos(th);
+    var x=W/2+rx*Math.cos(th)-cw/2,y=H*.56+ry*s-ch/2+bob;
+    couple.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+rot.toFixed(2)+'deg) scale('+k.toFixed(3)+')';
+    var f=s>0;if(f!==front){front=f;layer.classList.toggle('front',f)}}
+  function frame(n){if(vis)place((n-t0)/1000);requestAnimationFrame(frame)}
+  if(reduce){requestAnimationFrame(function(){place(10.5)});addEventListener('resize',function(){place(10.5)});return}
+  onVisible(sec,function(v){vis=v});requestAnimationFrame(frame)}
 B.galaxy=function(){var g=G.galaxy,names=g.items.length?g.items:[NAME],h='';
   names.forEach(function(nm,i){h+='<button class="gcard" data-i="'+i+'" aria-label="Open '+t(nm)+'"><img alt="" src="'+ph(i)+'"><span>'+t(nm)+'</span></button>'});
-  return '<section id="s-galaxy" class="s-galaxy" aria-label="Photo galaxy"><canvas class="stars"></canvas><div class="gal-head"><h2 class="display">'+t(g.title)+'</h2><p>Drag to spin. Tap a card to open it.</p></div><div class="sphere">'+h+'</div><div class="lightbox" hidden><button class="lb-close">Close</button><figure><img alt=""><figcaption></figcaption></figure></div></section>'};
+  return '<section id="s-galaxy" class="s-galaxy" aria-label="Photo galaxy"><canvas class="stars"></canvas>'+astroHTML()+'<div class="gal-head"><h2 class="display">'+t(g.title)+'</h2><p>Drag to spin. Tap a card to open it.</p></div><div class="sphere">'+h+'</div><div class="lightbox" hidden><button class="lb-close">Close</button><figure><img alt=""><figcaption></figcaption></figure></div></section>'};
 I.galaxy=function(sec){
+  initAstro(sec);
   var cv=sec.querySelector('.stars'),ctx=cv.getContext('2d'),stars=[],vis=false,r=rng(99);
   for(var i=0;i<260;i++)stars.push([r(),r(),r()*1.4+.2,r()*6.28]);
   var cards=[].slice.call(sec.querySelectorAll('.gcard')),n=cards.length,pts=[];

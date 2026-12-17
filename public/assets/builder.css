@@ -173,3 +173,20 @@ dialog::backdrop{background:rgba(24,12,20,.45);backdrop-filter:blur(3px)}
 .ed-vol output{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .song-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 4px}
 .song-actions .btn-dark{padding:9px 16px}
+
+/* sub-sections inside a tab */
+.subsec{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+/* astronaut face picker */
+.face-pick{position:relative;border-radius:10px;overflow:hidden;background:#111;touch-action:none;user-select:none;cursor:crosshair;margin-top:4px}
+.face-pick img{display:block;width:100%;pointer-events:none}
+.face-ring{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:2px dashed rgba(255,255,255,.9);background:rgba(255,255,255,.08);box-shadow:0 0 0 2000px rgba(0,0,0,.0),0 0 0 1px rgba(0,0,0,.4);cursor:grab;padding:0}
+.face-ring.sel{border:2.5px solid var(--marigold);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 18px rgba(242,162,12,.6)}
+.face-ring b{position:absolute;left:50%;top:-12px;transform:translate(-50%,-100%);background:var(--ink);color:#fff;font-size:11px;border-radius:999px;padding:1px 7px}
+.face-ring.sel b{background:var(--marigold);color:#2a1800}
+.face-row{display:flex;gap:12px;align-items:center;margin:12px 0 4px}
+.helmet{position:relative;width:54px;height:54px;border-radius:50%;border:3px solid #e2e6ef;background:#1b2140;padding:0;overflow:hidden;flex:none}
+.helmet.sel{border-color:var(--marigold)}
+.helmet i{position:absolute;inset:0;background-repeat:no-repeat;border-radius:50%}
+.helmet small{position:absolute;right:2px;bottom:0;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
+.face-size{flex:1;font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.face-size input{accent-color:var(--marigold)}

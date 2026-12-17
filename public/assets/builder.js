@@ -19,7 +19,7 @@ const SCHEMA = {
                fields:[{k:'title',label:'Cover title'},{k:'pages',label:'Number of pages',type:'select',options:[[4,'4 pages (2 spreads)'],[6,'6 pages (3 spreads)'],[8,'8 pages (4 spreads)'],[10,'10 pages (5 spreads)']],rerender:true}],
                extra:'sketchPhotos', list:{label:'Quotes',add:'Add quote',offset:null,hint:'One quote is written on each page, in order. If there are more pages than quotes, they repeat.'} },
   galaxy:    { label:'Photo galaxy', title:'Photo galaxy', desc:'Photo cards on a sphere in space, each with a nickname. They drag to spin it and tap a card to open it.',
-               fields:[{k:'title',label:'Heading'},{k:'shooting',label:'Shooting stars in the background',type:'check'}], list:{label:'Cards',add:'Add card',offset:0} },
+               fields:[{k:'title',label:'Heading'},{k:'shooting',label:'Shooting stars in the background',type:'check'}], extra:'astro', list:{label:'Cards',add:'Add card',offset:0} },
   chat:      { label:'Chat', title:'Chat', desc:'A phone that receives your messages one by one, with typing dots in between.',
                fields:[{k:'contact',label:'Contact name'}], list:{label:'Messages',add:'Add message',offset:null} }
 };
@@ -233,7 +233,24 @@ function puzzlePhotoHTML(){
     <div class="slot-meta"><span>Photo to put back together</span><small>${note}</small></div>
     ${own?'<button class="icon-btn" id="pz-rm" aria-label="Remove the puzzle photo">×</button>':'<span></span>'}
   </div></div>
-  <p class="hint" style="margin:-4px 0 16px">Tap the photo, or drop one on it, to choose. A picture with clear shapes and colours is easiest to solve. It’s cropped to a square.</p>`;
+  <p class="hint" style="margin:-4px 0 16px">Tap the photo, or drop one on it, to choose. A picture with clear shapes and colours is easiest to solve. It’s cropped to a square.</p>`+candlesPanelHTML();
+}
+function candlesPanelHTML(){
+  const z=state.puzzle;
+  let h=`<div class="subsec"><span class="flabel">After it’s solved</span>`+fieldHTML('puzzle',{k:'candles',label:'A cake with candles to blow out, then a surprise photo',type:'check'});
+  if(!z.candles) return h+`</div>`;
+  const own=z.surprise, img=own||photoAt(1);
+  h+=fieldHTML('puzzle',{k:'wish',label:'Wish prompt'});
+  h+=`<span class="flabel">Surprise photo</span>
+  <div class="slots"><div class="slot ${own?'':'auto'}" id="sp-slot">
+    <button class="slot-pic" id="sp-pick" aria-label="${own?'Replace':'Choose'} the surprise photo"><img src="${img}" alt=""></button>
+    <input type="file" accept="image/*" hidden id="sp-file">
+    <div class="slot-meta"><span>Revealed after the candles go out</span><small>${own?'Your photo':'Using your second photo from Basics'}</small></div>
+    ${own?'<button class="icon-btn" id="sp-rm" aria-label="Remove the surprise photo">×</button>':'<span></span>'}
+  </div></div>`;
+  h+=fieldHTML('puzzle',{k:'caption',label:'Caption under the surprise photo'});
+  h+=`<p class="hint" style="margin-top:-8px">They can blow into their microphone to put the candles out, or just tap them.</p></div>`;
+  return h;
 }
 function wirePuzzlePhoto(p){
   const file=p.querySelector('#pz-file'), slot=p.querySelector('#pz-slot');
@@ -246,6 +263,77 @@ function wirePuzzlePhoto(p){
   slot.addEventListener('dragleave',()=>slot.classList.remove('over'));
   slot.addEventListener('drop',e=>{e.preventDefault();slot.classList.remove('over');set(e.dataTransfer.files[0])});
   const rm=p.querySelector('#pz-rm'); if(rm) rm.onclick=()=>{ state.puzzle.photo=''; renderPanel(); refresh(true); };
+  const cb=p.querySelector('[data-sec="puzzle"][data-k="candles"]'); if(cb) cb.addEventListener('change',()=>renderPanel());
+  wirePhotoSlot(p,'sp',url=>{ state.puzzle.surprise=url; },()=>{ state.puzzle.surprise=''; });
+}
+/* a one-photo slot: tap or drop to upload, × to clear */
+function wirePhotoSlot(p,prefix,onSet,onClear){
+  const slot=p.querySelector('#'+prefix+'-slot'); if(!slot) return;
+  const file=p.querySelector('#'+prefix+'-file');
+  p.querySelector('#'+prefix+'-pick').onclick=()=>file.click();
+  const set=async f=>{ if(!f||!f.type.startsWith('image/')) return; setStatus(true);
+    try{ onSet(await uploadPhoto(f)); }catch(e){ toast(e.message||'That photo could not be uploaded.',true); }
+    renderPanel(); refresh(true); };
+  file.onchange=()=>set(file.files[0]);
+  slot.addEventListener('dragover',e=>{e.preventDefault();slot.classList.add('over')});
+  slot.addEventListener('dragleave',()=>slot.classList.remove('over'));
+  slot.addEventListener('drop',e=>{e.preventDefault();slot.classList.remove('over');set(e.dataTransfer.files[0])});
+  const rm=p.querySelector('#'+prefix+'-rm'); if(rm) rm.onclick=()=>{ onClear(); renderPanel(); refresh(true); };
+}
+
+/* ---------- astronaut couple: pick their faces on a photo ---------- */
+let astroSel=0, astroAspect=1;
+const astroFaces=()=>{ const g=state.galaxy; if(!Array.isArray(g.astroFaces)||g.astroFaces.length<2) g.astroFaces=[{x:.35,y:.4,r:.12},{x:.65,y:.4,r:.12}]; return g.astroFaces; };
+function helmetCSS(f){ // same maths as the gift: put circle {x,y,r} of the photo inside a round visor
+  const r=Math.max(.02,Math.min(.5,f.r)), a=astroAspect||1; let dy=2*r-a; if(Math.abs(dy)<1e-3) dy=1e-3;
+  return `background-size:${100/(2*r)}% auto;background-position:${(r-f.x)/(2*r-1)*100}% ${(r-f.y*a)/dy*100}%`;
+}
+function astroHTML(){
+  const g=state.galaxy, n=+g.astroCount||0;
+  let h=`<div class="subsec"><span class="flabel">Astronauts</span>`+fieldHTML('galaxy',{k:'astroCount',label:'Floating through space',type:'select',options:[[0,'No astronauts'],[1,'One astronaut'],[2,'A couple, holding hands']]});
+  if(!n) return h+`</div>`;
+  const own=g.astroPhoto;
+  h+=`<div class="slots"><div class="slot ${own?'':'auto'}" id="as-slot">
+    <button class="slot-pic" id="as-pick" aria-label="${own?'Replace':'Choose'} the photo for the faces">${own?`<img src="${own}" alt="">`:'<span aria-hidden="true">+</span>'}</button>
+    <input type="file" accept="image/*" hidden id="as-file">
+    <div class="slot-meta"><span>Photo with their face${n>1?'s':''}</span><small>${own?'Drag the circle'+(n>1?'s':'')+' onto the face'+(n>1?'s':'')+' below':'No photo yet: the visors show shiny glass'}</small></div>
+    ${own?'<button class="icon-btn" id="as-rm" aria-label="Remove the photo">×</button>':'<span></span>'}
+  </div></div>`;
+  if(own){
+    const fs=astroFaces(); if(astroSel>=n) astroSel=0;
+    h+=`<div class="face-pick" id="face-pick"><img src="${own}" alt="" id="face-img" draggable="false">`+
+      fs.slice(0,n).map((f,i)=>`<button type="button" class="face-ring${i===astroSel?' sel':''}" data-i="${i}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.r*200}%" aria-label="Face ${i+1}, drag to move"><b>${i+1}</b></button>`).join('')+`</div>
+      <div class="face-row">${fs.slice(0,n).map((f,i)=>`<button type="button" class="helmet${i===astroSel?' sel':''}" data-i="${i}" aria-label="Edit face ${i+1}"><i style="background-image:url('${own}');${helmetCSS(f)}"></i><small>${i+1}</small></button>`).join('')}
+        <label class="face-size"><span>Size of circle ${astroSel+1}</span><input type="range" id="face-r" min="2" max="45" step="0.5" value="${(fs[astroSel].r*100).toFixed(1)}"></label></div>
+      <p class="hint">Drag each numbered circle onto a face, and use the slider to fit it snugly. The round previews show the helmets.</p>`;
+  }
+  return h+`</div>`;
+}
+function wireAstro(p){
+  const sel=p.querySelector('[data-sec="galaxy"][data-k="astroCount"]'); if(sel) sel.addEventListener('change',()=>renderPanel());
+  wirePhotoSlot(p,'as',url=>{ state.galaxy.astroPhoto=url; astroFaces(); },()=>{ state.galaxy.astroPhoto=''; });
+  const box=p.querySelector('#face-pick'); if(!box) return;
+  const img=p.querySelector('#face-img'), fs=astroFaces();
+  const sync=i=>{ const f=fs[i], ring=box.querySelector(`.face-ring[data-i="${i}"]`), hm=p.querySelector(`.helmet[data-i="${i}"] i`);
+    if(ring){ ring.style.left=f.x*100+'%'; ring.style.top=f.y*100+'%'; ring.style.width=f.r*200+'%'; }
+    if(hm) hm.setAttribute('style',`background-image:url('${state.galaxy.astroPhoto}');${helmetCSS(f)}`); };
+  const ready=()=>{ astroAspect=img.naturalHeight/img.naturalWidth||1; fs.forEach((f,i)=>sync(i)); };
+  if(img.complete&&img.naturalWidth) ready(); else img.onload=ready;
+  const choose=i=>{ astroSel=i; p.querySelectorAll('.face-ring,.helmet').forEach(el=>el.classList.toggle('sel',+el.dataset.i===i));
+    const r=p.querySelector('#face-r'); r.value=(fs[i].r*100).toFixed(1); r.previousElementSibling.textContent=`Size of circle ${i+1}`; };
+  p.querySelectorAll('.helmet').forEach(b=>b.onclick=()=>choose(+b.dataset.i));
+  let drag=null;
+  box.addEventListener('pointerdown',e=>{ const ring=e.target.closest('.face-ring'); const rect=img.getBoundingClientRect();
+    let i; if(ring) i=+ring.dataset.i; else { i=astroSel; }                       // tapping the photo moves the selected circle there
+    choose(i); drag={i,rect}; box.setPointerCapture(e.pointerId); move(e); e.preventDefault(); });
+  const move=e=>{ if(!drag) return; const f=fs[drag.i], rc=drag.rect;
+    f.x=Math.min(1,Math.max(0,(e.clientX-rc.left)/rc.width)); f.y=Math.min(1,Math.max(0,(e.clientY-rc.top)/rc.height)); sync(drag.i); };
+  box.addEventListener('pointermove',move);
+  const end=()=>{ if(!drag) return; drag=null; scheduleSave(); refresh(); };
+  box.addEventListener('pointerup',end); box.addEventListener('pointercancel',end);
+  const r=p.querySelector('#face-r');
+  r.oninput=()=>{ fs[astroSel].r=+r.value/100; sync(astroSel); scheduleSave(); };
+  r.onchange=()=>refresh();
 }
 
 /* ---------- sketchbook photo spots ---------- */
@@ -321,6 +409,7 @@ function renderPanel(){
     if(S.hint) h+=`<p class="hint" style="margin-top:-8px;margin-bottom:16px">${S.hint}</p>`;
     if(S.extra==='sketchPhotos') h+=sketchPhotosHTML();
     if(S.extra==='puzzlePhoto') h+=puzzlePhotoHTML();
+    if(S.extra==='astro') h+=astroHTML();
     if(S.list){
       const items=state[active].items;
       h += `<span class="flabel">${S.list.label}</span>`;
@@ -338,6 +427,7 @@ function wirePanel(){
   const p=$('#panel');
   if(active==='sketchbook') wireSlots(p);
   if(active==='puzzle') wirePuzzlePhoto(p);
+  if(active==='galaxy') wireAstro(p);
   const t=$('#shown'); if(t) t.onclick=()=>{ state.show[active]=!state.show[active]; renderTabs(); renderPanel(); refresh(true); };
   p.querySelectorAll('[data-sec]').forEach(el=>el.oninput=()=>{
     state[el.dataset.sec][el.dataset.k] = el.type==='checkbox' ? el.checked : (el.type==='number'||el.tagName==='SELECT') ? Math.max(0,parseInt(el.value)||0) : el.value;
@@ -657,6 +747,7 @@ function mergeDefaults(cfg){
   }
   s.sketchbook.photos=s.sketchbook.photos||{};
   s.music={src:'',name:'',volume:0.85,...(s.music||{})};
+  if(!Array.isArray(s.galaxy.astroFaces)||s.galaxy.astroFaces.length<2) s.galaxy.astroFaces=[{x:.35,y:.4,r:.12},{x:.65,y:.4,r:.12}];
   return s;
 }
 async function boot(){

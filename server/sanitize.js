@@ -4,6 +4,10 @@ const SECTIONS = ['curtain', 'puzzle', 'age', 'birthday', 'polaroids', 'sketchbo
 const str = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '');
 const bool = (v, d = true) => (typeof v === 'boolean' ? v : d);
 const list = (v, max = 40, len = 300) => (Array.isArray(v) ? v.map((x) => str(x, len)).filter((x) => x.trim()).slice(0, max) : []);
+const num = (v, min, max, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
+/** Two face circles picked on a photo: centre x, y and radius r, all as fractions of the photo. */
+const faces = (v) => [0, 1].map((i) => { const f = (Array.isArray(v) && v[i] && typeof v[i] === 'object') ? v[i] : {};
+  return { x: num(f.x, 0, 1, i ? 0.65 : 0.35), y: num(f.y, 0, 1, 0.4), r: num(f.r, 0.02, 0.5, 0.12) }; });
 const int = (v, min, max, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 
 /**
@@ -27,17 +31,19 @@ export function sanitizeConfig(input, photoPrefix) {
     show,
     unlock: { date, tz },
     curtain: { title: str(g('curtain').title, 60), subtitle: str(g('curtain').subtitle, 120), ticker: str(g('curtain').ticker, 40), label: str(g('curtain').label, 80), button: str(g('curtain').button, 40) },
-    puzzle: { title: str(g('puzzle').title, 60), size: +g('puzzle').size === 4 ? 4 : 3, photo: okUrl(g('puzzle').photo), message: str(g('puzzle').message, 300), closing: str(g('puzzle').closing, 80) },
+    puzzle: { title: str(g('puzzle').title, 60), size: +g('puzzle').size === 4 ? 4 : 3, photo: okUrl(g('puzzle').photo), message: str(g('puzzle').message, 300), closing: str(g('puzzle').closing, 80),
+      candles: bool(g('puzzle').candles, false), wish: str(g('puzzle').wish, 120), surprise: okUrl(g('puzzle').surprise), caption: str(g('puzzle').caption, 160) },
     age: { age: int(g('age').age, 0, 120, 25), above: str(g('age').above, 120), below: str(g('age').below, 160) },
     birthday: { date: str(g('birthday').date, 40), first: str(g('birthday').first, 30), second: str(g('birthday').second, 30), wish: str(g('birthday').wish, 600), footer: str(g('birthday').footer, 60) },
     polaroids: { title: str(g('polaroids').title, 80), flowers: bool(g('polaroids').flowers), butterflies: bool(g('polaroids').butterflies), count: int(g('polaroids').count, 1, 14, 7), items: list(g('polaroids').items, 30, 60) },
     sketchbook: { title: str(g('sketchbook').title, 60), pages: [4, 6, 8, 10].includes(+g('sketchbook').pages) ? +g('sketchbook').pages : 6, cover: okUrl(g('sketchbook').cover), photos: sbPhotos, items: list(g('sketchbook').items, 20, 160) },
-    galaxy: { title: str(g('galaxy').title, 80), shooting: bool(g('galaxy').shooting), items: list(g('galaxy').items, 30, 30) },
+    galaxy: { title: str(g('galaxy').title, 80), shooting: bool(g('galaxy').shooting), items: list(g('galaxy').items, 30, 30),
+      astroCount: int(g('galaxy').astroCount, 0, 2, 0), astroPhoto: okUrl(g('galaxy').astroPhoto), astroFaces: faces(g('galaxy').astroFaces) },
     chat: { contact: str(g('chat').contact, 40), items: list(g('chat').items, 30, 300) },
   };
 }
 
 /** Every storage URL a config points at, so deleted photos can be cleaned up. */
 export function photosIn(cfg) {
-  return [...(cfg.photos || []), cfg.sketchbook?.cover, cfg.puzzle?.photo, cfg.music?.src, ...Object.values(cfg.sketchbook?.photos || {})].filter(Boolean);
+  return [...(cfg.photos || []), cfg.sketchbook?.cover, cfg.puzzle?.photo, cfg.music?.src, cfg.puzzle?.surprise, cfg.galaxy?.astroPhoto, ...Object.values(cfg.sketchbook?.photos || {})].filter(Boolean);
 }
