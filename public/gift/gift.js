@@ -40,6 +40,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&am
 function t(s){return esc(T(s))}
 function ph(i){var P=(G.photos&&G.photos.length)?G.photos:PLACEHOLDERS;return P[((i%P.length)+P.length)%P.length]}
 var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var FRAME=1000/30;   // cap ambient animations to ~30fps so the tab doesn't trip the browser's "using extra resources" warning
 function rng(seed){var s=seed%2147483647||7;return function(){s=s*16807%2147483647;return (s-1)/2147483646}}
 function onVisible(el,cb,th){var io=new IntersectionObserver(function(es){es.forEach(function(e){cb(e.isIntersecting)})},{threshold:th||0});io.observe(el)}
 document.title='Happy birthday, '+NAME;
@@ -190,8 +191,8 @@ I.birthday=function(sec){
     for(var i=0;i<N;i++){var s=(i*L/N+off)%L,p=path.getPointAtLength(s),q=path.getPointAtLength(Math.min(L,s+3));
       var a=Math.atan2((q.y-p.y)*sy,(q.x-p.x)*sx);
       tiles[i].style.transform='translate('+(p.x*sx-size/2)+'px,'+(p.y*sy-size/2)+'px) rotate('+a+'rad)'}}
-  var running=false;
-  function loop(n){if(!vis){running=false;return}if(!paused&&!reduce){off=(off+(n-(last||n))*.028)%L;place()}last=n;requestAnimationFrame(loop)}
+  var running=false,fLast=0;
+  function loop(n){if(!vis){running=false;return}requestAnimationFrame(loop);if(n-fLast<FRAME)return;fLast=n;if(!paused&&!reduce){off=(off+(n-(last||n))*.028)%L;place()}last=n}
   function remeasure(){measure();place()}
   remeasure();addEventListener('resize',remeasure);
   try{new ResizeObserver(remeasure).observe(layer)}catch(e){}   // the section starts hidden behind the puzzle lock; re-place once it has a real size
@@ -267,7 +268,8 @@ I.polaroids=function(sec){var z=10;
   if(reduce){bs.forEach(function(b){b.rest=1;b.restDeg=(Math.random()*40-20);b.el.classList.add('rest');draw(b,0)});return}
   sec.addEventListener('pointermove',function(e){var sr=sec.getBoundingClientRect();px=e.clientX-sr.left;py=e.clientY-sr.top});
   sec.addEventListener('pointerleave',function(){px=py=null});
-  function loop(t){if(!vis){running=false;return}var dt=Math.min(50,t-(last||t))/16.7;last=t;
+  var bLast=0;
+  function loop(t){if(!vis){running=false;return}requestAnimationFrame(loop);if(t-bLast<FRAME)return;var dt=Math.min(50,t-(last||t))/16.7;last=t;bLast=t;
     bs.forEach(function(b){
       var fleeing=px!==null&&Math.hypot(b.x-px,b.y-py)<110;
       if(b.rest>0&&!fleeing){b.rest-=dt;if(b.rest<=0){b.rest=0;b.el.classList.remove('rest');pickTarget(b)}draw(b,t);return}
@@ -279,9 +281,8 @@ I.polaroids=function(sec){var z=10;
       var diff=Math.atan2(Math.sin(want-b.a),Math.cos(want-b.a));b.a+=diff*(fleeing?.25:.06)*dt;
       b.x+=Math.cos(b.a)*b.v*dt;b.y+=Math.sin(b.a)*b.v*dt;
       if(b.x<-30||b.x>W+30||b.y<-30||b.y>H+30){b.x=Math.max(-30,Math.min(W+30,b.x));b.y=Math.max(-30,Math.min(H+30,b.y));pickTarget(b)}
-      draw(b,t)});
-    requestAnimationFrame(loop)}
-  bs.forEach(function(b){draw(b,0)});onVisible(sec,function(v){vis=v;if(v&&!running){running=true;last=0;requestAnimationFrame(loop)}})};
+      draw(b,t)})}
+  bs.forEach(function(b){draw(b,0)});onVisible(sec,function(v){vis=v;if(v&&!running){running=true;last=0;bLast=0;requestAnimationFrame(loop)}})};
 
 /* ---- sketchbook ---- */
 var STICK=['🌸','⭐','🎀','🍒','🦋','💌','🌷','✨','🍓','🐱','🧸','💐'];
@@ -362,16 +363,17 @@ function initAstro(sec){
     var x=W/2+rx*Math.cos(th)-cw/2,y=H*.56+ry*s-ch/2+bob;
     couple.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+rot.toFixed(2)+'deg) scale('+k.toFixed(3)+')';
     var f=s>0;if(f!==front){front=f;layer.classList.toggle('front',f)}}
-  function frame(n){if(vis)place((n-t0)/1000);requestAnimationFrame(frame)}
+  var aRunning=false,aLast=0;
+  function frame(n){if(!vis){aRunning=false;return}requestAnimationFrame(frame);if(n-aLast<FRAME)return;aLast=n;place((n-t0)/1000)}
   if(reduce){requestAnimationFrame(function(){place(10.5)});addEventListener('resize',function(){place(10.5)});return}
-  onVisible(sec,function(v){vis=v});requestAnimationFrame(frame)}
+  onVisible(sec,function(v){vis=v;if(v&&!aRunning){aRunning=true;requestAnimationFrame(frame)}})}
 B.galaxy=function(){var g=G.galaxy,names=g.items.length?g.items:[NAME],h='';
   names.forEach(function(nm,i){h+='<button class="gcard" data-i="'+i+'" aria-label="Open '+t(nm)+'"><img alt="" src="'+ph(i)+'"><span>'+t(nm)+'</span></button>'});
   return '<section id="s-galaxy" class="s-galaxy" aria-label="Photo galaxy"><canvas class="stars"></canvas>'+astroHTML()+'<div class="gal-head"><h2 class="display">'+t(g.title)+'</h2><p>Drag to spin. Tap a card to open it.</p></div><div class="sphere">'+h+'</div><div class="lightbox" hidden><button class="lb-close">Close</button><figure><img alt=""><figcaption></figcaption></figure></div></section>'};
 I.galaxy=function(sec){
   initAstro(sec);
   var cv=sec.querySelector('.stars'),ctx=cv.getContext('2d'),stars=[],vis=false,r=rng(99);
-  for(var i=0;i<260;i++)stars.push([r(),r(),r()*1.4+.2,r()*6.28]);
+  for(var i=0;i<150;i++)stars.push([r(),r(),r()*1.4+.2,r()*6.28]);
   var cards=[].slice.call(sec.querySelectorAll('.gcard')),n=cards.length,pts=[];
   cards.forEach(function(c,i){var y=n===1?0:1-(i/(n-1))*2,rad=Math.sqrt(1-y*y),th=i*2.399963;pts.push([Math.cos(th)*rad,y,Math.sin(th)*rad])});
   var rx=-.25,ry=0,vx=0,vy=0,drag=false,moved=0,lx,ly,W,H,R;
@@ -396,8 +398,8 @@ I.galaxy=function(sec){
     pts.forEach(function(p,i){var x=p[0]*cy+p[2]*sy,z=-p[0]*sy+p[2]*cy,y=p[1]*cx-z*sx;z=p[1]*sx+z*cx;
       var k=.62+.38*(z+1)/2,c=cards[i];c.style.transform='translate(-50%,-50%) translate3d('+(x*R).toFixed(1)+'px,'+(y*R).toFixed(1)+'px,0) scale('+k.toFixed(3)+')';
       c.style.zIndex=Math.round(100+z*100);c.style.opacity=(.3+.7*(z+1)/2).toFixed(2);c.style.filter=z<-.2?'blur(1px)':'none'})}
-  var running=false;
-  function loop(n){if(!vis){running=false;return}if(!drag){vy*=.95;vx*=.95;ry+=vy+(reduce?0:.0022);rx+=vx;rx=Math.max(-1.1,Math.min(1.1,rx))}draw(n);requestAnimationFrame(loop)}
+  var running=false,gLast=0;
+  function loop(n){if(!vis){running=false;return}requestAnimationFrame(loop);if(!drag&&n-gLast<FRAME)return;gLast=n;if(!drag){vy*=.95;vx*=.95;ry+=vy+(reduce?0:.0022);rx+=vx;rx=Math.max(-1.1,Math.min(1.1,rx))}draw(n)}
   var sph=sec.querySelector('.sphere');
   sph.addEventListener('pointerdown',function(e){drag=true;moved=0;lx=e.clientX;ly=e.clientY;vx=vy=0;sph.classList.add('dragging')});
   addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-lx,dy=e.clientY-ly;moved+=Math.abs(dx)+Math.abs(dy);lx=e.clientX;ly=e.clientY;vy=dx*.006;vx=dy*.006;ry+=vy;rx+=vx;rx=Math.max(-1.1,Math.min(1.1,rx))});
