@@ -350,10 +350,12 @@ function slotLabel(i){ const page=Math.floor(i/2)+1, spread=Math.ceil(page/2); r
 function slotHTML(key,label){
   const sb=state.sketchbook, src = key==='cover' ? sb.cover : sb.photos[key];
   const fallback = key==='cover' ? '' : photoAt(key), img = src || fallback, custom=!!src;
+  const fp=(img&&state.focus&&state.focus[img])||'50% 50%';
   return `<div class="slot ${custom?'':'auto'}" data-slot="${key}">
-    <button class="slot-pic" data-pick="${key}" aria-label="${custom?'Replace':'Add'} photo: ${label}">${img?`<img src="${img}" alt="">`:'<span aria-hidden="true">+</span>'}</button>
+    <button class="slot-pic" data-pick="${key}" aria-label="${custom?'Replace':'Add'} photo: ${label}">${img?`<img src="${img}" alt="" style="object-position:${fp}">`:'<span aria-hidden="true">+</span>'}</button>
     <input type="file" accept="image/*" hidden data-slot-file="${key}">
     <div class="slot-meta"><span>${label}</span><small>${custom?'Your photo':key==='cover'?'Optional · shows the title only if empty':'Using a Basics photo'}</small></div>
+    ${img?`<button class="icon-btn slot-adj" data-adj="${esc(img)}" aria-label="Reposition photo: ${label}" title="Reposition">⤢</button>`:''}
     ${custom?`<button class="icon-btn" data-slot-rm="${key}" aria-label="Remove photo: ${label}">×</button>`:'<span></span>'}
   </div>`;
 }
@@ -426,7 +428,12 @@ function renderPanel(){
       const items=state[active].items;
       h += `<span class="flabel">${S.list.label}</span>`;
       const pics=state[active].pics||[];
-      h += items.map((v,i)=>`<div class="list-row" ${S.list.offset===null?'style="grid-template-columns:1fr 30px"':''}>${S.list.offset!==null?`<button type="button" class="pick-thumb${pics[i]?' set':''}" data-pick-i="${i}" title="Choose a photo" aria-label="Choose photo for ${i+1}"><img src="${esc(pics[i]||photoAt(i+S.list.offset))}" alt=""><span class="pick-ed" aria-hidden="true">✎</span></button>`:''}<input class="inp" data-item="${i}" value="${esc(v)}" aria-label="${S.list.label} ${i+1}"><button class="icon-btn" data-del="${i}" aria-label="Remove ${i+1}">×</button></div>`).join('');
+      h += items.map((v,i)=>{
+        let thumb='';
+        if(S.list.offset!==null){ const u=pics[i]||photoAt(i+S.list.offset); const fp=(state.focus&&state.focus[u])||'50% 50%';
+          thumb=`<div class="pick-wrap"><button type="button" class="pick-thumb${pics[i]?' set':''}" data-pick-i="${i}" title="Choose a photo" aria-label="Choose photo for ${i+1}"><img src="${esc(u)}" alt="" style="object-position:${fp}"><span class="pick-ed" aria-hidden="true">✎</span></button><button type="button" class="pick-adj" data-adj="${esc(u)}" title="Reposition" aria-label="Reposition photo ${i+1}">⤢</button></div>`; }
+        return `<div class="list-row" ${S.list.offset===null?'style="grid-template-columns:1fr 30px"':''}>${thumb}<input class="inp" data-item="${i}" value="${esc(v)}" aria-label="${S.list.label} ${i+1}"><button class="icon-btn" data-del="${i}" aria-label="Remove ${i+1}">×</button></div>`;
+      }).join('');
       if(!(S.list.max&&items.length>=S.list.max)) h += `<button class="add-btn" id="add-item">+ ${S.list.add}</button>`;
       if(S.list.hint) h+=`<p class="hint">${S.list.hint}</p>`;
       else if(S.list.offset!==null) h+=`<p class="hint">Tap a photo to choose which one shows here, or leave it to use the next photo from Basics.</p>`;
@@ -463,7 +470,7 @@ function wirePanel(){
           ftz.onchange=()=>{ state.unlock.tz=ftz.value; $('#unlock-note').textContent=unlockNote(); refresh(true); }; }
   const cd=$('#clear-date'); if(cd) cd.onclick=()=>{ state.unlock.date=''; renderPanel(); refresh(true); };
   p.querySelectorAll('[data-rm]').forEach(el=>el.onclick=()=>{ const u=state.photos[+el.dataset.rm]; state.photos.splice(+el.dataset.rm,1); if(state.focus) delete state.focus[u]; renderPanel(); refresh(); });
-  p.querySelectorAll('[data-adj]').forEach(el=>el.onclick=()=>openFocus(el.dataset.adj));
+  p.querySelectorAll('[data-adj]').forEach(el=>el.onclick=e=>{ e.preventDefault(); e.stopPropagation(); openFocus(el.dataset.adj); });
   const file=$('#file'), drop=$('#drop');
   if(file){
     file.onchange=()=>addFiles(file.files);
@@ -557,9 +564,10 @@ function glimpsePicsHTML(){
     h+=`<p class="hint" style="margin:-2px 0 10px">Tick the photos and videos to include.${(state.glimpse.pics&&state.glimpse.pics.length)?'':' All photos are on by default.'}</p>`;
     h+=`<div class="glpick">`+media.map(m=>{
       const on=picked.has(m.u);
+      const fp=(state.focus&&state.focus[m.u])||'50% 50%';
       return `<label class="glp${on?' on':''}"><input type="checkbox" data-gl="${esc(m.u)}" ${on?'checked':''}>`+
         (m.v?`<video src="${esc(m.u)}" muted playsinline preload="metadata"></video><span class="glp-v" aria-hidden="true">▶</span><button class="glp-rm" data-vrm="${esc(m.u)}" type="button" aria-label="Delete this video">×</button>`
-            :`<img src="${esc(m.u)}" alt="">`)+
+            :`<img src="${esc(m.u)}" alt="" style="object-position:${fp}"><button class="glp-adj" data-adj="${esc(m.u)}" type="button" title="Reposition" aria-label="Reposition photo">⤢</button>`)+
         `<span class="glp-tick" aria-hidden="true">✓</span></label>`;
     }).join('')+`</div>`;
   }
