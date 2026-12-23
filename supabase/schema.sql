@@ -40,7 +40,7 @@ alter table public.reports enable row level security;
 
 -- Public bucket for gift photos. File names are random, and the server only reveals URLs after a gift opens.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('gift-photos', 'gift-photos', true, 15728640, array['image/jpeg','image/png','image/webp','audio/mpeg','audio/mp4','audio/x-m4a','audio/aac','audio/ogg','audio/webm'])
+values ('gift-photos', 'gift-photos', true, 62914560, array['image/jpeg','image/png','image/webp','audio/mpeg','audio/mp4','audio/x-m4a','audio/aac','audio/ogg','audio/webm','video/mp4','video/webm','video/quicktime'])
 on conflict (id) do nothing;
 
 -- Lets the server check how much storage is used before accepting an upload.

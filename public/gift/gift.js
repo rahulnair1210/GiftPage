@@ -39,6 +39,9 @@ function T(s){return String(s==null?'':s).replace(/\{name\}/g,NAME).replace(/\{d
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function t(s){return esc(T(s))}
 function ph(i){var P=(G.photos&&G.photos.length)?G.photos:PLACEHOLDERS;return P[((i%P.length)+P.length)%P.length]}
+function isVid(u){return /\.(mp4|webm|mov)(\?|#|$)/i.test(u||'')}
+function pickAt(arr,i){var u=arr&&arr[i];return (u&&G.photos&&G.photos.indexOf(u)>=0)?u:ph(i)}  // per-slot chosen photo, else the next one in order
+function foc(u){return (G.focus&&G.focus[u])||''}   // per-photo focal point (object-position), set once and used on every page
 var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 var FRAME=1000/30;   // cap ambient animations to ~30fps so the tab doesn't trip the browser's "using extra resources" warning
 function rng(seed){var s=seed%2147483647||7;return function(){s=s*16807%2147483647;return (s-1)/2147483646}}
@@ -201,7 +204,7 @@ I.birthday=function(sec){
   var popImg=pop.querySelector('img'),current=null,pinned=false;
   function show(t){
     if(current&&current!==t)current.classList.remove('on');
-    current=t;paused=true;t.classList.add('on');popImg.src=t.querySelector('img').src;
+    current=t;paused=true;t.classList.add('on');popImg.src=t.querySelector('img').src;popImg.style.objectPosition=foc(popImg.getAttribute('src'));
     var sr=sec.getBoundingClientRect(),tr=t.getBoundingClientRect(),W=Math.max(150,Math.min(250,sr.width*.2));
     pop.style.width=W+'px';
     var H=pop.offsetHeight,cx=tr.left-sr.left+tr.width/2,below=false;
@@ -239,7 +242,7 @@ function butterfly(c){var wing='<path d="M0 -1 C-7 -21 -29 -27 -27 -9 C-26 2 -12
   return '<svg viewBox="-30 -26 60 52" aria-hidden="true"><g class="wing">'+wing+'</g><g transform="scale(-1 1)"><g class="wing">'+wing+'</g></g><ellipse rx="1.9" ry="10" fill="#2b2230"/><path d="M-.5 -9 Q-4 -18 -7 -21 M.5 -9 Q4 -18 7 -21" stroke="#2b2230" stroke-width=".9" fill="none" stroke-linecap="round"/></svg>'}
 B.polaroids=function(){var p=G.polaroids,r=rng(11),caps=p.items.length?p.items:[''],h='',deco='';
   caps.forEach(function(c,i){var bl=p.flowers&&i%2===0?'<span class="pol-bloom '+(i%4===0?'tr':'bl')+'">'+bloom(i+1)+'</span>':'';
-    h+='<figure class="pol" style="--r:'+((r()*12-6).toFixed(1))+'deg">'+bl+'<img alt="" src="'+ph(i)+'"><figcaption class="hand">'+t(c)+'</figcaption></figure>'});
+    h+='<figure class="pol" style="--r:'+((r()*12-6).toFixed(1))+'deg">'+bl+'<img alt="" src="'+pickAt(p.pics,i)+'"><figcaption class="hand">'+t(c)+'</figcaption></figure>'});
   if(p.flowers){[['left:-14px;bottom:-12px',-14,1],['right:-14px;bottom:-12px',14,2],['left:-30px;top:-20px',156,3],['right:-30px;top:-20px',-156,4],['left:-24px;top:42%',62,5],['right:-24px;top:50%',-62,6]].forEach(function(o,i){
     deco+='<div class="sprig" style="'+o[0]+';--rot:'+o[1]+'deg;animation-delay:-'+(i*1.3).toFixed(1)+'s">'+sprig(o[2])+'</div>'})}
   return '<section id="s-polaroids" class="s-pol" aria-label="Polaroid wall">'+deco+'<h2 class="pol-title display">'+t(p.title)+'</h2><p class="pol-sub">Drag them around.</p><div class="pol-board">'+h+'</div>'+(p.butterflies?'<div class="bfly-layer" aria-hidden="true"></div>':'')+'</section>'};
@@ -368,7 +371,7 @@ function initAstro(sec){
   if(reduce){requestAnimationFrame(function(){place(10.5)});addEventListener('resize',function(){place(10.5)});return}
   onVisible(sec,function(v){vis=v;if(v&&!aRunning){aRunning=true;requestAnimationFrame(frame)}})}
 B.galaxy=function(){var g=G.galaxy,names=g.items.length?g.items:[NAME],h='';
-  names.forEach(function(nm,i){h+='<button class="gcard" data-i="'+i+'" aria-label="Open '+t(nm)+'"><img alt="" src="'+ph(i)+'"><span>'+t(nm)+'</span></button>'});
+  names.forEach(function(nm,i){h+='<button class="gcard" data-i="'+i+'" aria-label="Open '+t(nm)+'"><img alt="" src="'+pickAt(g.pics,i)+'"><span>'+t(nm)+'</span></button>'});
   return '<section id="s-galaxy" class="s-galaxy" aria-label="Photo galaxy"><canvas class="stars"></canvas>'+astroHTML()+'<div class="gal-head"><h2 class="display">'+t(g.title)+'</h2><p>Drag to spin. Tap a card to open it.</p></div><div class="sphere">'+h+'</div><div class="lightbox" hidden><button class="lb-close">Close</button><figure><img alt=""><figcaption></figcaption></figure></div></section>'};
 I.galaxy=function(sec){
   initAstro(sec);
@@ -406,7 +409,7 @@ I.galaxy=function(sec){
   addEventListener('pointerup',function(){drag=false;sph.classList.remove('dragging')});
   var lb=sec.querySelector('.lightbox'),names=G.galaxy.items.length?G.galaxy.items:[NAME];
   sph.addEventListener('click',function(e){var c=e.target.closest('.gcard');if(!c||moved>8)return;var i=+c.dataset.i;
-    lb.querySelector('img').src=ph(i);lb.querySelector('figcaption').textContent=T(names[i]);lb.hidden=false;lb.querySelector('.lb-close').focus()});
+    var limg=lb.querySelector('img');limg.src=pickAt(g.pics,i);limg.style.objectPosition=foc(limg.getAttribute('src'));lb.querySelector('figcaption').textContent=T(names[i]);lb.hidden=false;lb.querySelector('.lb-close').focus()});
   function close(){lb.hidden=true}
   lb.addEventListener('click',function(e){if(e.target===lb||e.target.classList.contains('lb-close'))close()});
   addEventListener('keydown',function(e){if(e.key==='Escape')close()});
@@ -459,17 +462,29 @@ I.gifts=function(sec){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:
       .catch(function(){btn.disabled=false;btn.textContent='Send it back 💌';err.textContent="Couldn't send — check your connection and try again.";err.hidden=false})});};
 
 /* ---- glimpse: a cinematic photo slideshow that plays first, one photo at a time with a slow cross-fade + zoom ---- */
-B.glimpse=function(){var P=(G.photos&&G.photos.length)?G.photos:PLACEHOLDERS,z=G.glimpse||{};
-  var slides=P.map(function(src,i){return '<img class="gl-slide'+(i?'':' on')+'" src="'+esc(src)+'" alt="" draggable="false" '+(i?'loading="lazy"':'')+'>'}).join('');
+B.glimpse=function(){var z=G.glimpse||{};
+  var M=(z.pics&&z.pics.length)?z.pics:((G.photos&&G.photos.length)?G.photos:PLACEHOLDERS);   // the chosen pics/videos, else all photos
+  var slides=M.map(function(src,i){
+    return isVid(src)
+      ? '<video class="gl-slide'+(i?'':' on')+'" src="'+esc(src)+'" muted playsinline preload="metadata"></video>'
+      : '<img class="gl-slide'+(i?'':' on')+'" src="'+esc(src)+'" alt="" draggable="false"'+(i?' loading="lazy"':'')+'>';
+  }).join('');
   return '<section id="s-glimpse" class="s-glimpse" aria-label="A glimpse"><div class="gl-stage">'+slides+'</div><div class="gl-veil" aria-hidden="true"></div>'+
     '<div class="gl-text">'+(z.caption?'<p class="gl-cap hand">'+t(z.caption)+'</p>':'')+'</div>'+
     '<div class="gl-cue" aria-hidden="true"><span>scroll</span><em></em></div></section>'};
-I.glimpse=function(sec){var slides=[].slice.call(sec.querySelectorAll('.gl-slide'));if(slides.length<2)return;
-  var i=0,timer=0;
-  function show(n){slides[i].classList.remove('on');i=(n%slides.length+slides.length)%slides.length;slides[i].classList.add('on')}
-  function start(){if(!timer)timer=setInterval(function(){show(i+1)},4200)}   // CSS does the fade + Ken Burns; a light interval just advances
-  function stop(){clearInterval(timer);timer=0}
-  onVisible(sec,function(v){if(v)start();else stop()});};
+I.glimpse=function(sec){var slides=[].slice.call(sec.querySelectorAll('.gl-slide'));if(!slides.length)return;
+  var i=0,timer=0,vis=false;
+  function cur(){return slides[i]}
+  function play(el){if(el&&el.tagName==='VIDEO'){try{el.currentTime=0;var p=el.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}}
+  function schedule(){clearTimeout(timer);var el=cur();
+    if(el&&el.tagName==='VIDEO')timer=setTimeout(advance,20000);          // safety cap; 'ended' usually advances first
+    else if(slides.length>1)timer=setTimeout(advance,4200);}              // photos cross-fade on a timer (CSS does fade + zoom)
+  function advance(){if(slides.length<2){play(cur());return}              // a single video just loops
+    cur().classList.remove('on');i=(i+1)%slides.length;cur().classList.add('on');play(cur());schedule()}
+  slides.forEach(function(el){if(el.tagName==='VIDEO')el.addEventListener('ended',function(){if(vis&&el.classList.contains('on')){clearTimeout(timer);advance()}})});
+  function start(){if(vis)return;vis=true;play(cur());schedule()}
+  function stop(){vis=false;clearTimeout(timer);var el=cur();if(el&&el.tagName==='VIDEO'){try{el.pause()}catch(e){}}}
+  onVisible(sec,function(v){v?start():stop()});};
 
 /* ---- assemble (only once the doors are open, so nothing can be scrolled to early) ---- */
 var ORDER=['glimpse','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'],app=document.getElementById('gift'),built=false;
@@ -486,11 +501,39 @@ function pageCounter(){
   },{threshold:[0,.2,.4,.6,.8]});
   secs.forEach(function(s){io.observe(s)});
 }
+/* apply each photo's saved focal point everywhere it appears, so cropped-off faces can be brought into view */
+function applyFocus(){
+  if(!G.focus)return;
+  app.querySelectorAll('.pol img,.gcard img,.tile img,.sk-photo img,.pz-surprise img,.floaty,.gl-slide,.cav').forEach(function(el){
+    var u=el.getAttribute('src'),f=u&&G.focus[u];if(f)el.style.objectPosition=f;
+  });
+}
+/* hold each page for 5s before the next one appears; the puzzle and gifts pages keep their own locks (solve / send) */
+function gate(){
+  if(G.preview)return;
+  var secs=[].slice.call(app.querySelectorAll('section'));if(secs.length<2)return;
+  var HOLD=5,timed=function(s){return s.id!=='s-puzzle'&&s.id!=='s-gifts'};   // puzzle & gifts are gated by their own locks, not the timer
+  var cleared=secs.map(function(s){return !timed(s)});                        // start them already "passed" here
+  var timers=secs.map(function(){return 0});
+  var badge=document.createElement('div');badge.className='holdbadge';badge.setAttribute('aria-hidden','true');document.body.appendChild(badge);
+  function frontier(){for(var i=0;i<secs.length;i++)if(!cleared[i])return i;return secs.length}
+  function apply(){var f=frontier();secs.forEach(function(s,i){s.style.display=i>f?'none':''})}   // reveal up to the current page only
+  function hideBadge(){badge.classList.remove('on')}
+  function clear(i){if(cleared[i])return;cleared[i]=true;clearInterval(timers[i]);timers[i]=0;hideBadge();apply()}
+  function startTimer(i){if(cleared[i]||timers[i]||!timed(secs[i]))return;
+    var left=HOLD;badge.textContent='A moment… '+left;badge.classList.add('on');
+    timers[i]=setInterval(function(){left--;if(left<=0)clear(i);else badge.textContent='A moment… '+left},1000)}
+  secs.forEach(function(s,i){onVisible(s,function(v){
+    if(v&&i===frontier())startTimer(i);
+    else if(!v&&timers[i]){clearInterval(timers[i]);timers[i]=0;if(i===frontier())hideBadge()}   // left the page before 5s: restart next time
+  })});
+  apply();
+}
 function build(){if(built)return;built=true;var html='';
   ORDER.forEach(function(id){if(G.show&&G.show[id]&&G[id])html+=B[id]()});
   html+='<footer class="foot"><span class="h">♥</span> '+t((G.birthday&&G.birthday.footer)||'Made for you')+(opts.footerHTML||'')+'</footer>';
   app.innerHTML=html;ORDER.forEach(function(id){var s=document.getElementById('s-'+id);if(s)I[id](s)});
-  window.__giftPages=app.querySelectorAll('section').length;window.__giftFurthest=1;pageCounter()}
+  window.__giftPages=app.querySelectorAll('section').length;window.__giftFurthest=1;applyFocus();pageCounter();gate()}
 function goto(id,smooth){var el=document.getElementById('s-'+id);if(el)el.scrollIntoView({behavior:smooth?'smooth':'auto'})}
 
 /* ---- lock: opens at 12:00 AM on the chosen date ---- */

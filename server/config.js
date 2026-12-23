@@ -36,6 +36,6 @@ export function config() {
     adminToken: env('ADMIN_TOKEN'),
     cronSecret: env('CRON_SECRET'),
     dataDir: env('DATA_DIR', '.data'),
-    limits: { maxPhotos: 80, maxUploadBytes: 2_500_000, maxConfigBytes: 300_000, maxSongBytes: 15 * 1024 * 1024 },
+    limits: { maxPhotos: 100, maxUploadBytes: 2_500_000, maxConfigBytes: 300_000, maxSongBytes: 15 * 1024 * 1024, maxVideoBytes: 60 * 1024 * 1024 },
   };
 }

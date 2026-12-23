@@ -107,6 +107,7 @@ route('GET', 'config', async (ctx) => json({
   brand: ctx.cfg.brand, priceInr: ctx.cfg.priceInr, currency: ctx.cfg.currency,
   payments: paymentMode(ctx.cfg), razorpayKeyId: paymentMode(ctx.cfg) === 'razorpay' ? ctx.cfg.razorpay.keyId : null,
   photoPrefix: ctx.store.photoPrefix, maxPhotos: ctx.cfg.limits.maxPhotos, private: ctx.cfg.privateSite,
+  maxVideoMb: Math.round(ctx.cfg.limits.maxVideoBytes / 1048576),
 }));
 
 // ---------- drafts ----------
@@ -183,14 +184,31 @@ route('POST', 'gifts/:id/music-upload', async (ctx, p) => {
   await ctx.store.updateGift(gift.id, { photoPaths: [...(gift.photoPaths || []), { p: up.path, t: Date.now() }], updatedAt: Date.now() });
   return json({ uploadUrl: up.uploadUrl, url: up.url, headers: { 'content-type': type === 'audio/mp3' ? 'audio/mpeg' : type, ...up.headers } }, 201);
 });
+// ---------- glimpse videos (large files go straight to storage, like the song) ----------
+const VIDEO_TYPES = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+route('POST', 'gifts/:id/video-upload', async (ctx, p) => {
+  const gift = await ownGift(ctx, p.id);
+  const body = await readJson(ctx.request, 2000);
+  const type = String(body.type || '').toLowerCase();
+  const ext = VIDEO_TYPES[type];
+  if (!ext) fail(415, 'Use an MP4, WebM or MOV video.');
+  const size = +body.size || 0;
+  if (!size) fail(400, 'That video file is empty.');
+  if (size > ctx.cfg.limits.maxVideoBytes) fail(413, `That video is too large. The limit is ${Math.round(ctx.cfg.limits.maxVideoBytes / 1048576)} MB.`);
+  if ((gift.photoPaths || []).length >= ctx.cfg.limits.maxPhotos) fail(409, `A gift can hold up to ${ctx.cfg.limits.maxPhotos} photos and videos. Remove some to add more.`);
+  await ensureSpace(ctx, size);
+  const up = await ctx.store.signedUpload(gift.id, ext);
+  await ctx.store.updateGift(gift.id, { photoPaths: [...(gift.photoPaths || []), { p: up.path, t: Date.now() }], updatedAt: Date.now() });
+  return json({ uploadUrl: up.uploadUrl, url: up.url, headers: { 'content-type': type, ...up.headers } }, 201);
+});
 // Local development only: stands in for Supabase's upload link.
 route('PUT', 'local-upload/:gid/:name', async (ctx, p) => {
   if (ctx.store.kind !== 'local') fail(404, 'Not found');
-  if (!isId(p.gid) || !/^[A-Za-z0-9_-]{6,40}\.(mp3|m4a|aac|ogg|webm)$/.test(p.name)) fail(403, 'That upload link is not valid.');
+  if (!isId(p.gid) || !/^[A-Za-z0-9_-]{6,40}\.(mp3|m4a|aac|ogg|webm|mp4|mov)$/.test(p.name)) fail(403, 'That upload link is not valid.');
   const gift = await ctx.store.getGift(p.gid);
   if (!gift || !(gift.photoPaths || []).some((e) => e.p === `${p.gid}/${p.name}`)) fail(403, 'That upload link is not valid.');
   const buf = Buffer.from(await ctx.request.arrayBuffer());
-  if (buf.length > ctx.cfg.limits.maxSongBytes) fail(413, 'Too large.');
+  if (buf.length > ctx.cfg.limits.maxVideoBytes) fail(413, 'Too large.');
   await ctx.store.writeUpload(p.gid, p.name, buf);
   return json({ ok: true });
 });

@@ -384,3 +384,11 @@ body.gf-lock .gf-gate{display:block;animation:pzGate 2s ease-in-out infinite}
 .gl-cue em{display:block;width:1px;height:26px;margin:9px auto 0;background:linear-gradient(rgba(255,255,255,.75),transparent);animation:glCue 1.8s ease-in-out infinite}
 @keyframes glCue{0%,100%{opacity:.3;transform:scaleY(.6)}50%{opacity:1;transform:scaleY(1)}}
 @media (prefers-reduced-motion:reduce){.gl-slide.on{animation:none}.gl-cue em{animation:none}}
+
+/* video slides in the glimpse behave like photo slides */
+video.gl-slide{object-fit:cover;background:#000}
+
+/* the 5-second page hold badge */
+.holdbadge{position:fixed;z-index:94;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);background:rgba(20,16,24,.82);color:#fff;font-family:'Space Mono',monospace;font-size:.74rem;letter-spacing:.04em;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 16px rgba(0,0,0,.22);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.holdbadge.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media print{.holdbadge{display:none}}

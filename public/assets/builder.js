@@ -2,9 +2,10 @@ const { TZ, makeDefaults, unlockInfoFor, unlockNoteFor, giftData, FONTS } = wind
 
 const SCHEMA = {
   basics:    { label:'Basics', title:'Basics', desc:'Who the gift is for, and the photos used across every section.' },
-  glimpse:   { label:'Glimpse', title:'Opening glimpse', desc:'A cinematic slideshow of the photos that plays first, before anything else — one photo at a time with a slow fade and gentle zoom.',
+  glimpse:   { label:'Glimpse', title:'Opening glimpse', desc:'A cinematic slideshow that plays first, before anything else — one photo or video at a time with a slow fade and gentle zoom.',
                fields:[{k:'caption',label:'Caption shown over the photos (optional)'}],
-               hint:'Uses the same photos as the rest of the gift. Leave the caption empty for photos only.' },
+               extra:'glimpsePics',
+               hint:'Pick which photos and videos play here. Leave the caption empty for photos only.' },
   curtain:   { label:'Curtain', title:'Curtain', desc:'A theatre marquee with a countdown. It stays closed until 12:00 AM on the date set in Basics, then they open the curtains.',
                fields:[{k:'title',label:'Marquee title'},{k:'subtitle',label:'Line under the title'},{k:'ticker',label:'Scrolling banner text'},{k:'label',label:'Line before their name, once it opens'},{k:'button',label:'Button text'}],
                hint:'Use {date} for the opening date, like “2nd October”. While the date is still ahead, the countdown shows even if this section is hidden.' },
@@ -406,8 +407,8 @@ function renderPanel(){
     h += `<div class="field"><label for="f-date">Opens on</label><div class="row2"><input class="inp" type="date" id="f-date" value="${esc(state.unlock.date)}"><select class="inp" id="f-tz" style="width:100%" aria-label="Time zone for midnight">${TZ.map(z=>`<option value="${z[0]}" ${z[0]===state.unlock.tz?'selected':''}>${z[1]}</option>`).join('')}</select></div><p class="hint" id="unlock-note">${esc(unlockNote())}</p>${state.unlock.date?'<button class="link-btn" id="clear-date" style="padding:4px 0">Remove date</button>':''}</div>`;
     h += `<span class="flabel">Photos</span>`;
     if(!state.photos.length) h += `<p class="empty-note">Placeholder images are showing. Add 10 or more photos of them for the best result.</p>`;
-    h += `<div class="photos">${state.photos.map((src,i)=>`<div class="ph"><img src="${src}" alt="Photo ${i+1}"><span class="n">${i+1}</span><button data-rm="${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('')}</div>`;
-    h += `<label class="drop" id="drop"><input type="file" id="file" accept="image/*" multiple hidden><strong>Add photos</strong><br>or drop them here</label><p class="hint">Photos are reused in order across sections. Up to ${siteCfg.maxPhotos||80} per gift.</p>`;
+    h += `<div class="photos">${state.photos.map((src,i)=>`<div class="ph${(state.focus&&state.focus[src])?' adj':''}"><img src="${src}" alt="Photo ${i+1}" style="object-position:${(state.focus&&state.focus[src])||'50% 50%'}"><span class="n">${i+1}</span><button class="ph-adj" data-adj="${esc(src)}" type="button" aria-label="Reposition photo ${i+1}">⤢</button><button data-rm="${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('')}</div>`;
+    h += `<label class="drop" id="drop"><input type="file" id="file" accept="image/*" multiple hidden><strong>Add photos</strong><br>or drop them here</label><p class="hint">Photos are reused in order across sections. Up to ${siteCfg.maxPhotos||100} photos and videos per gift (videos in the Glimpse tab).</p>`;
     h += songHTML();
     if(session) h += `<div class="danger-zone"><button class="link-btn danger" id="delete-gift">Delete this gift</button><p class="hint">Removes the gift, its link and every photo for good.${meta.status==='paid'?' The link will stop working. This does not refund the payment.':''}</p></div>`;
   } else {
@@ -420,13 +421,15 @@ function renderPanel(){
     if(S.extra==='sketchPhotos') h+=sketchPhotosHTML();
     if(S.extra==='puzzlePhoto') h+=puzzlePhotoHTML();
     if(S.extra==='astro') h+=astroHTML();
+    if(S.extra==='glimpsePics') h+=glimpsePicsHTML();
     if(S.list){
       const items=state[active].items;
       h += `<span class="flabel">${S.list.label}</span>`;
-      h += items.map((v,i)=>`<div class="list-row" ${S.list.offset===null?'style="grid-template-columns:1fr 30px"':''}>${S.list.offset!==null?`<img src="${photoAt(i+S.list.offset)}" alt="">`:''}<input class="inp" data-item="${i}" value="${esc(v)}" aria-label="${S.list.label} ${i+1}"><button class="icon-btn" data-del="${i}" aria-label="Remove ${i+1}">×</button></div>`).join('');
+      const pics=state[active].pics||[];
+      h += items.map((v,i)=>`<div class="list-row" ${S.list.offset===null?'style="grid-template-columns:1fr 30px"':''}>${S.list.offset!==null?`<button type="button" class="pick-thumb${pics[i]?' set':''}" data-pick-i="${i}" title="Choose a photo" aria-label="Choose photo for ${i+1}"><img src="${esc(pics[i]||photoAt(i+S.list.offset))}" alt=""><span class="pick-ed" aria-hidden="true">✎</span></button>`:''}<input class="inp" data-item="${i}" value="${esc(v)}" aria-label="${S.list.label} ${i+1}"><button class="icon-btn" data-del="${i}" aria-label="Remove ${i+1}">×</button></div>`).join('');
       if(!(S.list.max&&items.length>=S.list.max)) h += `<button class="add-btn" id="add-item">+ ${S.list.add}</button>`;
       if(S.list.hint) h+=`<p class="hint">${S.list.hint}</p>`;
-      else if(S.list.offset!==null) h+=`<p class="hint">Each one uses the next photo from Basics.</p>`;
+      else if(S.list.offset!==null) h+=`<p class="hint">Tap a photo to choose which one shows here, or leave it to use the next photo from Basics.</p>`;
     }
   }
   p.innerHTML=h;
@@ -438,13 +441,16 @@ function wirePanel(){
   if(active==='sketchbook') wireSlots(p);
   if(active==='puzzle') wirePuzzlePhoto(p);
   if(active==='galaxy') wireAstro(p);
+  if(active==='glimpse') wireGlimpse(p);
   const t=$('#shown'); if(t) t.onclick=()=>{ state.show[active]=!state.show[active]; renderTabs(); renderPanel(); refresh(true); };
   p.querySelectorAll('[data-sec]').forEach(el=>el.oninput=()=>{
     state[el.dataset.sec][el.dataset.k] = el.type==='checkbox' ? el.checked : (el.type==='number'||el.tagName==='SELECT') ? Math.max(0,parseInt(el.value)||0) : el.value;
     if('rerender' in el.dataset) renderPanel(); refresh();
   });
   p.querySelectorAll('[data-item]').forEach(el=>el.oninput=()=>{ state[active].items[+el.dataset.item]=el.value; refresh(); });
-  p.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{ state[active].items.splice(+el.dataset.del,1); renderPanel(); refresh(); });
+  p.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{ const i=+el.dataset.del; state[active].items.splice(i,1); if(state[active].pics) state[active].pics.splice(i,1); renderPanel(); refresh(); });
+  p.querySelectorAll('[data-pick-i]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.pickI; state[active].pics=state[active].pics||[];
+    openPhotoPicker(state[active].pics[i]||'', url=>{ state[active].pics[i]=url||''; renderPanel(); refresh(true); }); });
   const add=$('#add-item'); if(add) add.onclick=()=>{ state[active].items.push(''); renderPanel(); const ins=p.querySelectorAll('[data-item]'); ins[ins.length-1]?.focus(); };
   const nm=$('#f-name'); if(nm) nm.oninput=()=>{ state.name=nm.value; renderTabs(); renderTop(); refresh(); };
   wireSong(p);
@@ -456,7 +462,8 @@ function wirePanel(){
   if(fd){ fd.onchange=()=>{ state.unlock.date=fd.value; renderPanel(); refresh(true); };
           ftz.onchange=()=>{ state.unlock.tz=ftz.value; $('#unlock-note').textContent=unlockNote(); refresh(true); }; }
   const cd=$('#clear-date'); if(cd) cd.onclick=()=>{ state.unlock.date=''; renderPanel(); refresh(true); };
-  p.querySelectorAll('[data-rm]').forEach(el=>el.onclick=()=>{ state.photos.splice(+el.dataset.rm,1); renderPanel(); refresh(); });
+  p.querySelectorAll('[data-rm]').forEach(el=>el.onclick=()=>{ const u=state.photos[+el.dataset.rm]; state.photos.splice(+el.dataset.rm,1); if(state.focus) delete state.focus[u]; renderPanel(); refresh(); });
+  p.querySelectorAll('[data-adj]').forEach(el=>el.onclick=()=>openFocus(el.dataset.adj));
   const file=$('#file'), drop=$('#drop');
   if(file){
     file.onchange=()=>addFiles(file.files);
@@ -495,6 +502,112 @@ async function addFiles(list){
     try{ state.photos.push(await uploadPhoto(files[i])); }catch(e){ toast(e.message||'Upload failed.', true); break; }
   }
   renderPanel(); refresh(true);
+}
+
+/* ---------- reposition a photo (focal point) — applies wherever that photo shows ---------- */
+function parsePos(s){ const m=String(s||'').match(/(\d+)% (\d+)%/); return m?{x:+m[1],y:+m[2]}:{x:50,y:50}; }
+function openFocus(url){
+  let d=$('#focus-dlg');
+  if(!d){ d=document.createElement('dialog'); d.id='focus-dlg'; d.className='picker-dlg focus-dlg'; document.body.appendChild(d); }
+  const pos=parsePos((state.focus&&state.focus[url])||'50% 50%');
+  d.innerHTML=`<div class="picker-hd"><strong>Reposition photo</strong><button type="button" class="icon-btn" id="fc-close" aria-label="Close">×</button></div>
+    <div class="fc-body"><p class="hint" style="margin:0 0 10px">Drag to choose what stays in view — this photo is cropped to fit each frame. It applies on every page.</p>
+    <div class="fc-frame" id="fc-frame"><img src="${esc(url)}" alt="" draggable="false"><span class="fc-dot"></span></div>
+    <div class="fc-actions"><button type="button" class="ghost-btn" id="fc-reset">Center</button><button type="button" class="add-btn" id="fc-save" style="margin:0;flex:1">Done</button></div></div>`;
+  const frame=d.querySelector('#fc-frame'), img=frame.querySelector('img'), dot=frame.querySelector('.fc-dot');
+  function place(){ img.style.objectPosition=pos.x+'% '+pos.y+'%'; dot.style.left=pos.x+'%'; dot.style.top=pos.y+'%'; }
+  function set(e){ const r=frame.getBoundingClientRect(); pos.x=Math.round(Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100))); pos.y=Math.round(Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100))); place(); }
+  let drag=false;
+  frame.addEventListener('pointerdown',e=>{drag=true;try{frame.setPointerCapture(e.pointerId)}catch(_){}set(e);});
+  frame.addEventListener('pointermove',e=>{if(drag)set(e);});
+  frame.addEventListener('pointerup',()=>drag=false);
+  frame.addEventListener('pointercancel',()=>drag=false);
+  place();
+  d.querySelector('#fc-reset').onclick=()=>{pos.x=50;pos.y=50;place();};
+  d.querySelector('#fc-close').onclick=()=>d.close();
+  d.querySelector('#fc-save').onclick=()=>{ state.focus=state.focus||{}; if(pos.x===50&&pos.y===50) delete state.focus[url]; else state.focus[url]=pos.x+'% '+pos.y+'%'; renderPanel(); refresh(true); d.close(); };
+  d.onclick=e=>{ if(e.target===d) d.close(); };
+  d.showModal();
+}
+
+/* ---------- shared photo picker: choose one of the uploaded photos for a slot ---------- */
+function openPhotoPicker(current, onChoose){
+  if(!state.photos.length){ toast('Add photos in Basics first, then you can choose them here.', true); return; }
+  let d=$('#photo-picker');
+  if(!d){ d=document.createElement('dialog'); d.id='photo-picker'; d.className='picker-dlg'; document.body.appendChild(d); }
+  d.innerHTML=`<div class="picker-hd"><strong>Choose a photo</strong><button type="button" class="icon-btn" id="pk-close" aria-label="Close">×</button></div>
+    <div class="picker-grid">
+      <button type="button" class="pk pk-auto${current?'':' on'}" data-pk=""><span>Auto</span><small>next in order</small></button>
+      ${state.photos.map(u=>`<button type="button" class="pk${current===u?' on':''}" data-pk="${esc(u)}"><img src="${esc(u)}" alt=""></button>`).join('')}
+    </div>`;
+  d.querySelector('#pk-close').onclick=()=>d.close();
+  d.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{ onChoose(b.dataset.pk); d.close(); });
+  d.onclick=e=>{ if(e.target===d) d.close(); };   // click the backdrop to close
+  d.showModal();
+}
+
+/* ---------- glimpse: pick which photos/videos play, and upload videos ---------- */
+function glimpsePicsHTML(){
+  const vids=state.videos||[];
+  const media=[...state.photos.map(u=>({u,v:false})),...vids.map(u=>({u,v:true}))];
+  const picked = (state.glimpse.pics&&state.glimpse.pics.length) ? new Set(state.glimpse.pics) : new Set(state.photos); // empty = all photos
+  let h=`<span class="flabel">What plays in the glimpse</span>`;
+  if(!media.length) h+=`<p class="empty-note">Add photos in Basics first — they'll appear here to choose from. You can add videos below.</p>`;
+  else{
+    h+=`<p class="hint" style="margin:-2px 0 10px">Tick the photos and videos to include.${(state.glimpse.pics&&state.glimpse.pics.length)?'':' All photos are on by default.'}</p>`;
+    h+=`<div class="glpick">`+media.map(m=>{
+      const on=picked.has(m.u);
+      return `<label class="glp${on?' on':''}"><input type="checkbox" data-gl="${esc(m.u)}" ${on?'checked':''}>`+
+        (m.v?`<video src="${esc(m.u)}" muted playsinline preload="metadata"></video><span class="glp-v" aria-hidden="true">▶</span><button class="glp-rm" data-vrm="${esc(m.u)}" type="button" aria-label="Delete this video">×</button>`
+            :`<img src="${esc(m.u)}" alt="">`)+
+        `<span class="glp-tick" aria-hidden="true">✓</span></label>`;
+    }).join('')+`</div>`;
+  }
+  h+=`<label class="drop sm" id="vdrop"><input type="file" id="vfile" accept="video/mp4,video/webm,video/quicktime" multiple hidden><strong>Add videos</strong><br>or drop them here</label><p class="hint">Videos play in the glimpse only. Up to ${siteCfg.maxVideoMb||60} MB each, and ${siteCfg.maxPhotos||100} photos and videos in total.</p>`;
+  return h;
+}
+function wireGlimpse(p){
+  p.querySelectorAll('[data-gl]').forEach(cb=>cb.onchange=()=>{
+    const order=[...state.photos,...(state.videos||[])];
+    const checked=new Set([...p.querySelectorAll('[data-gl]')].filter(x=>x.checked).map(x=>x.dataset.gl));
+    state.glimpse.pics=order.filter(u=>checked.has(u));
+    renderPanel(); refresh(true);
+  });
+  p.querySelectorAll('[data-vrm]').forEach(b=>b.onclick=e=>{
+    e.preventDefault(); e.stopPropagation();
+    const u=b.dataset.vrm;
+    state.videos=(state.videos||[]).filter(x=>x!==u);
+    state.glimpse.pics=(state.glimpse.pics||[]).filter(x=>x!==u);
+    renderPanel(); refresh(true);
+  });
+  const vf=p.querySelector('#vfile'), vd=p.querySelector('#vdrop');
+  if(vf){
+    vf.onchange=()=>addVideos(vf.files);
+    ['dragenter','dragover'].forEach(ev=>vd.addEventListener(ev,e=>{e.preventDefault();vd.classList.add('over')}));
+    ['dragleave','drop'].forEach(ev=>vd.addEventListener(ev,e=>{e.preventDefault();vd.classList.remove('over')}));
+    vd.addEventListener('drop',e=>addVideos(e.dataTransfer.files));
+  }
+}
+async function addVideos(list){
+  const files=[...list].filter(f=>/^video\/(mp4|webm|quicktime)$/.test(f.type));
+  if(!files.length){ toast('Use an MP4, WebM or MOV video.',true); return; }
+  const vd=$('#vdrop strong'); const limit=(siteCfg.maxVideoMb||60);
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    if(f.size>limit*1048576){ toast(`${f.name} is over ${limit} MB.`,true); continue; }
+    try{
+      if(vd) vd.textContent=`Uploading ${i+1} of ${files.length}…`;
+      await ensureGift();
+      const up=await api(`gifts/${session.id}/video-upload`,{method:'POST',body:{type:f.type,size:f.size,name:f.name}});
+      await putWithProgress(up.uploadUrl,f,up.headers,pct=>{ if(vd) vd.textContent=`Uploading ${i+1} of ${files.length} · ${pct}%`; });
+      state.videos=[...(state.videos||[]),up.url];
+      const order=[...state.photos,...state.videos];                       // keep the new video switched on in the glimpse
+      const picked=(state.glimpse.pics&&state.glimpse.pics.length)?new Set(state.glimpse.pics):new Set(state.photos);
+      picked.add(up.url); state.glimpse.pics=order.filter(u=>picked.has(u));
+      renderPanel(); refresh(true);
+    }catch(e){ let m=e.message||'That video could not be uploaded.'; if(/music\.sql|song|mime|type|size|large|quota/i.test(m)) m='Storage refused the video. The site owner needs to run supabase/video.sql (it raises the size limit and allows video files).'; toast(m,true); break; }
+  }
+  renderPanel(); await saveNow();
 }
 
 /* ---------- server: session, autosave ---------- */
@@ -597,9 +710,23 @@ function remember(){
 function forget(id){ try{ localStorage.setItem(MINE,JSON.stringify(mine().filter(g=>g.id!==id))); }catch{} }
 function renderMine(){
   const list=mine(), box=$('#mine-list');
-  box.innerHTML = list.length ? list.map(g=>`<a class="mine-item${session&&g.id===session.id?' current':''}" href="/create?id=${g.id}&key=${encodeURIComponent(g.key)}">
-      <span>${esc(g.name)}</span><small>${g.status==='paid'?'Live':'Draft'} · ${new Date(g.updated).toLocaleDateString()}</small></a>`).join('')
+  box.innerHTML = list.length ? list.map(g=>`<div class="mine-row${session&&g.id===session.id?' current':''}">
+      <a class="mine-item" href="/create?id=${g.id}&key=${encodeURIComponent(g.key)}"><span>${esc(g.name)}</span><small>${g.status==='paid'?'Live':'Draft'} · ${new Date(g.updated).toLocaleDateString()}</small></a>
+      <button class="mine-del" data-mid="${g.id}" data-mkey="${encodeURIComponent(g.key)}" data-mname="${esc(g.name)}" aria-label="Delete ${esc(g.name)}" title="Delete this gift">×</button>
+    </div>`).join('')
     : `<p class="hint" style="padding:8px 10px">Gifts you make on this device show up here.</p>`;
+  box.querySelectorAll('.mine-del').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.mid, key=decodeURIComponent(b.dataset.mkey), nm=b.dataset.mname||'this gift';
+    if(!confirm(`Delete “${nm}”? This removes the gift, its link and every photo and video for good. This can't be undone.`)) return;
+    try{
+      const h={'x-edit-key':key}; const bk=builderKey(); if(bk) h['x-builder-key']=bk;
+      const r=await fetch(`/api/gifts/${id}`,{method:'DELETE',headers:h});
+      if(!r.ok && r.status!==404) throw new Error('Could not delete that gift.');
+      forget(id);
+      if(session&&session.id===id){ dirty=false; location.href='/create'; return; }
+      renderMine(); toast('Gift deleted.');
+    }catch(e){ toast(e.message||'Could not delete that gift.',true); }
+  });
 }
 
 /* ---------- toasts ---------- */
