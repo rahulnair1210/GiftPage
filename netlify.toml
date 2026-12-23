@@ -21,10 +21,7 @@
   from = "/create"
   to = "/create.html"
   status = 200
-[[redirects]]
-  from = "/demo"
-  to = "/demo.html"
-  status = 200
+# /demo is handled in public/_redirects (scripts/build.mjs) so PRIVATE_SITE can hide it too
 [[redirects]]
   from = "/legal/:page"
   to = "/legal/:page.html"
