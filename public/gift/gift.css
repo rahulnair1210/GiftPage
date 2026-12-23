@@ -370,3 +370,17 @@ body.gf-lock #gift > #s-gifts ~ *{display:none !important}
 body.gf-lock{overscroll-behavior-y:contain}
 .gf-gate{display:none;text-align:center;margin-top:14px;font-size:.85rem;color:#a06a86}
 body.gf-lock .gf-gate{display:block;animation:pzGate 2s ease-in-out infinite}
+
+/* ---- glimpse: cinematic opening slideshow ---- */
+.s-glimpse{background:#0b0a10;color:#fff}
+.gl-stage{position:absolute;inset:0}
+.gl-slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.4s ease;will-change:opacity}
+.gl-slide.on{opacity:1;animation:glKen 6.4s ease-out both}
+@keyframes glKen{from{transform:scale(1.09)}to{transform:scale(1)}}
+.gl-veil{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.3),rgba(0,0,0,.04) 38%,rgba(0,0,0,.6))}
+.gl-text{position:absolute;left:0;right:0;bottom:17%;text-align:center;padding:0 24px}
+.gl-cap{font-size:clamp(1.6rem,4.6vw,2.9rem);line-height:1.25;color:#fff;text-shadow:0 2px 20px rgba(0,0,0,.55);margin:0}
+.gl-cue{position:absolute;left:0;right:0;bottom:24px;text-align:center;color:rgba(255,255,255,.82);font-size:.68rem;letter-spacing:.24em;text-transform:uppercase}
+.gl-cue em{display:block;width:1px;height:26px;margin:9px auto 0;background:linear-gradient(rgba(255,255,255,.75),transparent);animation:glCue 1.8s ease-in-out infinite}
+@keyframes glCue{0%,100%{opacity:.3;transform:scaleY(.6)}50%{opacity:1;transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.gl-slide.on{animation:none}.gl-cue em{animation:none}}

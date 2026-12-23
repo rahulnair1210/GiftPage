@@ -2,6 +2,9 @@ const { TZ, makeDefaults, unlockInfoFor, unlockNoteFor, giftData, FONTS } = wind
 
 const SCHEMA = {
   basics:    { label:'Basics', title:'Basics', desc:'Who the gift is for, and the photos used across every section.' },
+  glimpse:   { label:'Glimpse', title:'Opening glimpse', desc:'A cinematic slideshow of the photos that plays first, before anything else — one photo at a time with a slow fade and gentle zoom.',
+               fields:[{k:'caption',label:'Caption shown over the photos (optional)'}],
+               hint:'Uses the same photos as the rest of the gift. Leave the caption empty for photos only.' },
   curtain:   { label:'Curtain', title:'Curtain', desc:'A theatre marquee with a countdown. It stays closed until 12:00 AM on the date set in Basics, then they open the curtains.',
                fields:[{k:'title',label:'Marquee title'},{k:'subtitle',label:'Line under the title'},{k:'ticker',label:'Scrolling banner text'},{k:'label',label:'Line before their name, once it opens'},{k:'button',label:'Button text'}],
                hint:'Use {date} for the opening date, like “2nd October”. While the date is still ahead, the countdown shows even if this section is hidden.' },
@@ -27,7 +30,7 @@ const SCHEMA = {
   chat:      { label:'Chat', title:'Chat', desc:'A phone that receives your messages one by one, with typing dots in between.',
                fields:[{k:'contact',label:'Contact name'}], list:{label:'Messages',add:'Add message',offset:null} }
 };
-const ORDER = ['basics','curtain','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'];
+const ORDER = ['basics','glimpse','curtain','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'];
 
 let state = makeDefaults();
 let active = 'basics';
@@ -638,15 +641,15 @@ async function renderVisits(){
       <ol class="v-list">${v.map(x=>`<li class="v-item ${x.event}">
         <span class="v-ic" aria-hidden="true">${deviceIcon(x.device)}</span>
         <div><b>${x.event==='open'?'Opened the gift':'Opened the link'}</b>
-          <span class="v-dev">${esc(x.device)}${x.os?' · '+esc(x.os):''}${x.browser?' · '+esc(x.browser):''}</span>${x.location?`<span class="v-loc">📍 ${esc(x.location)}</span>`:''}</div>
+          <span class="v-dev">${esc(x.device)}${x.os?' · '+esc(x.os):''}${x.browser?' · '+esc(x.browser):''}</span>${x.location?`<span class="v-loc">📍 ${esc(x.location)}</span>`:''}${x.page?`<span class="v-page">${x.pages&&x.page>=x.pages?'✓ reached the end':'reached '+x.page+(x.pages?'/'+x.pages:'')}</span>`:''}</div>
         <time title="${esc(new Date(x.at).toString())}">${esc(visitTime(x.at))}<small>${ago(x.at)}</small></time></li>`).join('')}</ol>`;
   } else if(!visitsData.error) h+=`<p class="empty-note">No visits yet. When someone opens your link, it shows up here.</p>`;
-  h+=`<p class="hint" style="margin-top:14px">“Opened the link” means they saw the page (or the countdown). “Opened the gift” means they pressed Open your gift. Repeat visits from the same device within 10 minutes count once. Link previews in WhatsApp and similar apps aren't counted.</p>`;
+  h+=`<p class="hint" style="margin-top:14px">“Opened the link” means they saw the page (or the countdown). “Opened the gift” means they pressed Open your gift. “Reached” shows the furthest page they scrolled to. Repeat visits from the same device within 10 minutes count once. Link previews in WhatsApp and similar apps aren't counted.</p>`;
   p.innerHTML=h;
   $('#v-refresh').onclick=()=>renderVisits();
   const csv=$('#v-csv'); if(csv) csv.onclick=()=>{
     const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
-    const rows=[['time','event','device','system','browser','approx location','country'],...v.map(x=>[new Date(x.at).toISOString(),x.event==='open'?'opened gift':'opened link',x.device,x.os,x.browser,x.location,x.country])];
+    const rows=[['time','event','device','system','browser','approx location','country','reached page','of pages'],...v.map(x=>[new Date(x.at).toISOString(),x.event==='open'?'opened gift':'opened link',x.device,x.os,x.browser,x.location,x.country,x.page||'',x.pages||''])];
     const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
     const a=document.createElement('a'); a.href=url; a.download=`visits-${meta.slug||'gift'}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
   };

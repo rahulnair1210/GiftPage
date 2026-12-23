@@ -208,6 +208,7 @@ dialog::backdrop{background:rgba(24,12,20,.45);backdrop-filter:blur(3px)}
 .v-item time small{display:block;color:var(--muted);font-size:11px}
 
 .v-loc{display:block;font-size:12px;color:#2f7d4f;margin-top:1px}
+.v-page{display:inline-block;font-size:11.5px;color:var(--marigold-ink);background:#FFF6E6;border:1px solid #F4D79A;border-radius:999px;padding:1px 8px;margin-top:4px}
 
 /* ---- Replies tab ---- */
 .v-stats.two{grid-template-columns:repeat(2,1fr)}

@@ -18,3 +18,6 @@ alter table public.visits enable row level security;
 -- add the location columns if the table was made before this update:
 alter table public.visits add column if not exists location text;
 alter table public.visits add column if not exists country text;
+-- how far the visitor scrolled: the furthest page they reached, out of how many:
+alter table public.visits add column if not exists page integer;
+alter table public.visits add column if not exists pages integer;

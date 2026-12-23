@@ -1,6 +1,6 @@
 import { TIME_ZONES } from './time.js';
 
-const SECTIONS = ['curtain', 'puzzle', 'age', 'birthday', 'polaroids', 'sketchbook', 'galaxy', 'gifts', 'chat'];
+const SECTIONS = ['glimpse', 'curtain', 'puzzle', 'age', 'birthday', 'polaroids', 'sketchbook', 'galaxy', 'gifts', 'chat'];
 const str = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '');
 const bool = (v, d = true) => (typeof v === 'boolean' ? v : d);
 const list = (v, max = 40, len = 300) => (Array.isArray(v) ? v.map((x) => str(x, len)).filter((x) => x.trim()).slice(0, max) : []);
@@ -19,7 +19,7 @@ export function sanitizeConfig(input, photoPrefix) {
   const okUrl = (u) => typeof u === 'string' && u.startsWith(photoPrefix) && /^[A-Za-z0-9\-._~:/%]+$/.test(u) && u.length < 500 ? u : '';
   const g = (k) => (c[k] && typeof c[k] === 'object' ? c[k] : {});
   const show = {};
-  SECTIONS.forEach((s) => { show[s] = bool(g('show')[s], s !== 'puzzle' && s !== 'gifts'); }); // gifts saved before these sections existed keep them off
+  SECTIONS.forEach((s) => { show[s] = bool(g('show')[s], s !== 'puzzle' && s !== 'gifts' && s !== 'glimpse'); }); // gifts saved before these sections existed keep them off
   const sbPhotos = {};
   Object.entries(g('sketchbook').photos || {}).forEach(([k, v]) => { const i = parseInt(k, 10); const u = okUrl(v); if (i >= 0 && i < 24 && u) sbPhotos[i] = u; });
   const tz = TIME_ZONES.some((z) => z[0] === g('unlock').tz) ? g('unlock').tz : 'Asia/Kolkata';
@@ -30,6 +30,7 @@ export function sanitizeConfig(input, photoPrefix) {
     music: { src: okUrl(g('music').src), name: str(g('music').name, 120), volume: Math.min(1, Math.max(0.05, Number.isFinite(+g('music').volume) && g('music').volume !== '' && g('music').volume != null ? +g('music').volume : 0.85)) },
     show,
     unlock: { date, tz },
+    glimpse: { caption: str(g('glimpse').caption, 120) },
     curtain: { title: str(g('curtain').title, 60), subtitle: str(g('curtain').subtitle, 120), ticker: str(g('curtain').ticker, 40), label: str(g('curtain').label, 80), button: str(g('curtain').button, 40) },
     puzzle: { title: str(g('puzzle').title, 60), size: +g('puzzle').size === 4 ? 4 : 3, photo: okUrl(g('puzzle').photo), message: str(g('puzzle').message, 300), closing: str(g('puzzle').closing, 80),
       candles: bool(g('puzzle').candles, false), wish: str(g('puzzle').wish, 120), surprise: okUrl(g('puzzle').surprise), caption: str(g('puzzle').caption, 160) },

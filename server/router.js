@@ -303,6 +303,13 @@ route('POST', 'visit', async (ctx) => {
   const hints = body.hints && typeof body.hints === 'object' ? body.hints : {};
   const d = describeDevice(ctx.request.headers.get('user-agent'), hints, ctx.request.headers);
   if (d.bot) return json({ ok: true });
+  // "reach": how far this device scrolled; attach it to their existing open/view row instead of adding a line
+  if (body.event === 'reach') {
+    const page = Math.max(0, Math.min(999, Math.round(+body.page || 0)));
+    const pages = Math.max(0, Math.min(999, Math.round(+body.pages || 0)));
+    if (page > 0) { try { await ctx.store.setVisitProgress(gift.id, d.device, page, pages, Date.now() - 60 * 60_000); } catch (e) { console.error('Progress not saved:', e.message); } }
+    return json({ ok: true });
+  }
   const loc = describeLocation(ctx.geo, ctx.request.headers);   // approximate (IP-based), disclosed on the privacy page                                   // link previews and crawlers aren't visits
   try {
     const now = Date.now();

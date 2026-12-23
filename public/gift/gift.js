@@ -458,8 +458,21 @@ I.gifts=function(sec){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:
     Promise.resolve(opts.onReply({choices:picked,note:note})).then(finish)
       .catch(function(){btn.disabled=false;btn.textContent='Send it back 💌';err.textContent="Couldn't send — check your connection and try again.";err.hidden=false})});};
 
+/* ---- glimpse: a cinematic photo slideshow that plays first, one photo at a time with a slow cross-fade + zoom ---- */
+B.glimpse=function(){var P=(G.photos&&G.photos.length)?G.photos:PLACEHOLDERS,z=G.glimpse||{};
+  var slides=P.map(function(src,i){return '<img class="gl-slide'+(i?'':' on')+'" src="'+esc(src)+'" alt="" draggable="false" '+(i?'loading="lazy"':'')+'>'}).join('');
+  return '<section id="s-glimpse" class="s-glimpse" aria-label="A glimpse"><div class="gl-stage">'+slides+'</div><div class="gl-veil" aria-hidden="true"></div>'+
+    '<div class="gl-text">'+(z.caption?'<p class="gl-cap hand">'+t(z.caption)+'</p>':'')+'</div>'+
+    '<div class="gl-cue" aria-hidden="true"><span>scroll</span><em></em></div></section>'};
+I.glimpse=function(sec){var slides=[].slice.call(sec.querySelectorAll('.gl-slide'));if(slides.length<2)return;
+  var i=0,timer=0;
+  function show(n){slides[i].classList.remove('on');i=(n%slides.length+slides.length)%slides.length;slides[i].classList.add('on')}
+  function start(){if(!timer)timer=setInterval(function(){show(i+1)},4200)}   // CSS does the fade + Ken Burns; a light interval just advances
+  function stop(){clearInterval(timer);timer=0}
+  onVisible(sec,function(v){if(v)start();else stop()});};
+
 /* ---- assemble (only once the doors are open, so nothing can be scrolled to early) ---- */
-var ORDER=['puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'],app=document.getElementById('gift'),built=false;
+var ORDER=['glimpse','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'],app=document.getElementById('gift'),built=false;
 /* a small "which page am I on" badge, e.g. 3/10, that follows the section in view */
 function pageCounter(){
   var secs=[].slice.call(app.querySelectorAll('section'));if(secs.length<2)return;
@@ -469,14 +482,15 @@ function pageCounter(){
   var io=new IntersectionObserver(function(es){
     es.forEach(function(e){ratio.set(e.target,e.isIntersecting?e.intersectionRatio:0)});
     var best=0,bi=cur<0?0:cur;secs.forEach(function(s,i){var rr=ratio.get(s)||0;if(rr>best){best=rr;bi=i}});
-    if(bi!==cur){cur=bi;num.textContent=bi+1}
+    if(bi!==cur){cur=bi;num.textContent=bi+1;if(bi+1>(window.__giftFurthest||0))window.__giftFurthest=bi+1}
   },{threshold:[0,.2,.4,.6,.8]});
   secs.forEach(function(s){io.observe(s)});
 }
 function build(){if(built)return;built=true;var html='';
   ORDER.forEach(function(id){if(G.show&&G.show[id]&&G[id])html+=B[id]()});
   html+='<footer class="foot"><span class="h">♥</span> '+t((G.birthday&&G.birthday.footer)||'Made for you')+(opts.footerHTML||'')+'</footer>';
-  app.innerHTML=html;ORDER.forEach(function(id){var s=document.getElementById('s-'+id);if(s)I[id](s)});pageCounter()}
+  app.innerHTML=html;ORDER.forEach(function(id){var s=document.getElementById('s-'+id);if(s)I[id](s)});
+  window.__giftPages=app.querySelectorAll('section').length;window.__giftFurthest=1;pageCounter()}
 function goto(id,smooth){var el=document.getElementById('s-'+id);if(el)el.scrollIntoView({behavior:smooth?'smooth':'auto'})}
 
 /* ---- lock: opens at 12:00 AM on the chosen date ---- */

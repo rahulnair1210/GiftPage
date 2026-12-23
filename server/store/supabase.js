@@ -87,6 +87,14 @@ export async function createSupabaseStore(cfg) {
       const rows = check(await sb.from('visits').select('id').eq('gift_id', giftId).eq('event', event).eq('device', device).gt('created_at', new Date(since).toISOString()).limit(1));
       return rows.length > 0;
     },
+    /** Record how far a device scrolled onto its latest visit row (prefer the 'open' row). */
+    async setVisitProgress(giftId, device, page, pages, since) {
+      if (!isId(giftId)) return;
+      const rows = check(await sb.from('visits').select('id,event,page').eq('gift_id', giftId).eq('device', device).gt('created_at', new Date(since).toISOString()).order('created_at', { ascending: false }).limit(50));
+      if (!rows.length) return;
+      const row = rows.find((r) => r.event === 'open') || rows[0];
+      check(await sb.from('visits').update({ page: Math.max(row.page || 0, page), pages: pages || null }).eq('id', row.id));
+    },
     async countVisits(giftId) {
       if (!isId(giftId)) return 0;
       const { count, error } = await sb.from('visits').select('id', { count: 'exact', head: true }).eq('gift_id', giftId);
@@ -95,8 +103,8 @@ export async function createSupabaseStore(cfg) {
     },
     async listVisits(giftId) {
       if (!isId(giftId)) return [];
-      const rows = check(await sb.from('visits').select('event,device,os,browser,location,country,created_at').eq('gift_id', giftId).order('created_at', { ascending: false }).limit(1000));
-      return rows.map((r) => ({ event: r.event, device: r.device, os: r.os, browser: r.browser, location: r.location || '', country: r.country || '', at: new Date(r.created_at).getTime() }));
+      const rows = check(await sb.from('visits').select('event,device,os,browser,location,country,page,pages,created_at').eq('gift_id', giftId).order('created_at', { ascending: false }).limit(1000));
+      return rows.map((r) => ({ event: r.event, device: r.device, os: r.os, browser: r.browser, location: r.location || '', country: r.country || '', page: r.page || 0, pages: r.pages || 0, at: new Date(r.created_at).getTime() }));
     },
     /** Replies the birthday person sends back (table `responses`, see supabase/responses.sql). Removed with their gift. */
     async addResponse(r) {

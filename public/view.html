@@ -78,6 +78,14 @@
     }, 300);
   }
   logVisit('view');
+  // when they leave, tell the creator how far they got (the furthest page they scrolled to)
+  function sendReach() {
+    if (mine()) return;
+    var page = window.__giftFurthest || 0; if (!page) return;
+    try { navigator.sendBeacon('/api/visit', new Blob([JSON.stringify({ slug: slug, event: 'reach', page: page, pages: window.__giftPages || page, hints: hints })], { type: 'application/json' })); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') sendReach(); });
+  window.addEventListener('pagehide', sendReach);
   window.renderGift(d.gift, {
     onOpen: function () { logVisit('open'); },
     serverNow: d.serverNow,

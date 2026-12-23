@@ -56,6 +56,15 @@ export function createLocalStore(cfg) {
     /** Visit log: who opened a gift link, on what kind of device (no IP or location). */
     async addVisit(v) { const db = load(); db.visits.push(v); save(db); },  /* v includes location + country */
     async recentVisit(giftId, event, device, since) { return load().visits.some((v) => v.giftId === giftId && v.event === event && v.device === device && v.at > since); },
+    /** Record how far a device scrolled onto its latest visit row (prefer the 'open' row). */
+    async setVisitProgress(giftId, device, page, pages, since) {
+      const db = load();
+      const rows = db.visits.filter((v) => v.giftId === giftId && v.device === device && v.at > since);
+      if (!rows.length) return;
+      const row = rows.filter((v) => v.event === 'open').sort((a, b) => b.at - a.at)[0] || rows.sort((a, b) => b.at - a.at)[0];
+      row.page = Math.max(row.page || 0, page); if (pages) row.pages = pages;
+      save(db);
+    },
     async countVisits(giftId) { return load().visits.filter((v) => v.giftId === giftId).length; },
     async listVisits(giftId) { return load().visits.filter((v) => v.giftId === giftId).sort((a, b) => b.at - a.at).slice(0, 1000); },
     /** Replies the birthday person sends back from the Gifts section. Removed with their gift. */
