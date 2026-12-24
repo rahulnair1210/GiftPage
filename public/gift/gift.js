@@ -345,7 +345,8 @@ function astronautSVG(mirror){
     '</svg>'}
 function astroCount(){var g=G.galaxy||{};return Math.max(0,Math.min(2,+g.astroCount||0))}
 function astroHTML(){var n=astroCount();if(!n)return '';
-  var one=function(i){return '<div class="astro a'+i+'">'+astronautSVG(i===1)+'<div class="astro-face'+((G.galaxy.astroPhoto)?'':' glass')+'" data-i="'+i+'"></div></div>'};
+  var oval=(G.galaxy.faceShape==='oval')?' oval':'';
+  var one=function(i){return '<div class="astro a'+i+'">'+astronautSVG(i===1)+'<div class="astro-face'+((G.galaxy.astroPhoto)?'':' glass')+oval+'" data-i="'+i+'"></div></div>'};
   return '<div class="astro-layer" aria-hidden="true"><div class="astro-couple n'+n+'">'+one(0)+(n>1?one(1)+'<div class="astro-heart">♥</div>':'')+'</div></div>'}
 /* place face circle {x,y,r} (fractions of the photo; r relative to its width) inside a round visor of any size */
 function faceCSS(el,f,aspect){var r=Math.max(.02,Math.min(.5,+f.r||.12)),x=+f.x,y=+f.y,a=aspect||1;
@@ -473,12 +474,12 @@ B.glimpse=function(){var z=G.glimpse||{};
     '<div class="gl-text">'+(z.caption?'<p class="gl-cap hand">'+t(z.caption)+'</p>':'')+'</div>'+
     '<div class="gl-cue" aria-hidden="true"><span>scroll</span><em></em></div></section>'};
 I.glimpse=function(sec){var slides=[].slice.call(sec.querySelectorAll('.gl-slide'));if(!slides.length)return;
-  var i=0,timer=0,vis=false;
+  var i=0,timer=0,vis=false,DUR={slow:6000,medium:4200,fast:2500}[(G.glimpse||{}).speed]||4200;
   function cur(){return slides[i]}
   function play(el){if(el&&el.tagName==='VIDEO'){try{el.currentTime=0;var p=el.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}}
   function schedule(){clearTimeout(timer);var el=cur();
     if(el&&el.tagName==='VIDEO')timer=setTimeout(advance,20000);          // safety cap; 'ended' usually advances first
-    else if(slides.length>1)timer=setTimeout(advance,4200);}              // photos cross-fade on a timer (CSS does fade + zoom)
+    else if(slides.length>1)timer=setTimeout(advance,DUR);}               // photos cross-fade on a timer (speed set in the builder)
   function advance(){if(slides.length<2){play(cur());return}              // a single video just loops
     cur().classList.remove('on');i=(i+1)%slides.length;cur().classList.add('on');play(cur());schedule()}
   slides.forEach(function(el){if(el.tagName==='VIDEO')el.addEventListener('ended',function(){if(vis&&el.classList.contains('on')){clearTimeout(timer);advance()}})});

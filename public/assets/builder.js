@@ -242,7 +242,8 @@ function puzzlePhotoHTML(){
     <div class="slot-meta"><span>Photo to put back together</span><small>${note}</small></div>
     ${own?'<button class="icon-btn" id="pz-rm" aria-label="Remove the puzzle photo">×</button>':'<span></span>'}
   </div></div>
-  <p class="hint" style="margin:-4px 0 16px">Tap the photo, or drop one on it, to choose. A picture with clear shapes and colours is easiest to solve. It’s cropped to a square.</p>`+candlesPanelHTML();
+  ${state.photos.length?`<button class="ghost-btn" id="pz-choose" type="button" style="margin:-2px 0 10px">Choose from your photos</button>`:''}
+  <p class="hint" style="margin:-4px 0 16px">Tap the photo, drop one on it, or choose one you've uploaded. A picture with clear shapes and colours is easiest to solve. It’s cropped to a square.</p>`+candlesPanelHTML();
 }
 function candlesPanelHTML(){
   const z=state.puzzle;
@@ -272,6 +273,7 @@ function wirePuzzlePhoto(p){
   slot.addEventListener('dragleave',()=>slot.classList.remove('over'));
   slot.addEventListener('drop',e=>{e.preventDefault();slot.classList.remove('over');set(e.dataTransfer.files[0])});
   const rm=p.querySelector('#pz-rm'); if(rm) rm.onclick=()=>{ state.puzzle.photo=''; renderPanel(); refresh(true); };
+  const ch=p.querySelector('#pz-choose'); if(ch) ch.onclick=()=>openPhotoPicker(state.puzzle.photo,url=>{ state.puzzle.photo=url||''; renderPanel(); refresh(true); });
   const cb=p.querySelector('[data-sec="puzzle"][data-k="candles"]'); if(cb) cb.addEventListener('change',()=>renderPanel());
   wirePhotoSlot(p,'sp',url=>{ state.puzzle.surprise=url; },()=>{ state.puzzle.surprise=''; });
 }
@@ -309,12 +311,14 @@ function astroHTML(){
     ${own?'<button class="icon-btn" id="as-rm" aria-label="Remove the photo">×</button>':'<span></span>'}
   </div></div>`;
   if(own){
+    const oval=state.galaxy.faceShape==='oval';
+    h+=fieldHTML('galaxy',{k:'faceShape',label:'Face cut-out shape',type:'select',rerender:true,options:[['circle','Circle'],['oval','Oval (fits faces better)']]});
     const fs=astroFaces(); if(astroSel>=n) astroSel=0;
-    h+=`<div class="face-pick" id="face-pick"><img src="${own}" alt="" id="face-img" draggable="false">`+
+    h+=`<div class="face-pick${oval?' oval':''}" id="face-pick"><img src="${own}" alt="" id="face-img" draggable="false">`+
       fs.slice(0,n).map((f,i)=>`<button type="button" class="face-ring${i===astroSel?' sel':''}" data-i="${i}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.r*200}%" aria-label="Face ${i+1}, drag to move"><b>${i+1}</b></button>`).join('')+`</div>
-      <div class="face-row">${fs.slice(0,n).map((f,i)=>`<button type="button" class="helmet${i===astroSel?' sel':''}" data-i="${i}" aria-label="Edit face ${i+1}"><i style="background-image:url('${own}');${helmetCSS(f)}"></i><small>${i+1}</small></button>`).join('')}
-        <label class="face-size"><span>Size of circle ${astroSel+1}</span><input type="range" id="face-r" min="2" max="45" step="0.5" value="${(fs[astroSel].r*100).toFixed(1)}"></label></div>
-      <p class="hint">Drag each numbered circle onto a face, and use the slider to fit it snugly. The round previews show the helmets.</p>`;
+      <div class="face-row">${fs.slice(0,n).map((f,i)=>`<button type="button" class="helmet${i===astroSel?' sel':''}${oval?' oval':''}" data-i="${i}" aria-label="Edit face ${i+1}"><i style="background-image:url('${own}');${helmetCSS(f)}"></i><small>${i+1}</small></button>`).join('')}
+        <label class="face-size"><span>Size of ${oval?'oval':'circle'} ${astroSel+1}</span><input type="range" id="face-r" min="2" max="45" step="0.5" value="${(fs[astroSel].r*100).toFixed(1)}"></label></div>
+      <p class="hint">Drag each numbered ${oval?'oval':'circle'} onto a face, and use the slider to fit it snugly. The previews show the helmets.</p>`;
   }
   return h+`</div>`;
 }
@@ -451,7 +455,7 @@ function wirePanel(){
   if(active==='glimpse') wireGlimpse(p);
   const t=$('#shown'); if(t) t.onclick=()=>{ state.show[active]=!state.show[active]; renderTabs(); renderPanel(); refresh(true); };
   p.querySelectorAll('[data-sec]').forEach(el=>el.oninput=()=>{
-    state[el.dataset.sec][el.dataset.k] = el.type==='checkbox' ? el.checked : (el.type==='number'||el.tagName==='SELECT') ? Math.max(0,parseInt(el.value)||0) : el.value;
+    state[el.dataset.sec][el.dataset.k] = el.type==='checkbox' ? el.checked : el.type==='number' ? Math.max(0,parseInt(el.value)||0) : (el.tagName==='SELECT' && /^\d+$/.test(el.value)) ? parseInt(el.value) : el.value;
     if('rerender' in el.dataset) renderPanel(); refresh();
   });
   p.querySelectorAll('[data-item]').forEach(el=>el.oninput=()=>{ state[active].items[+el.dataset.item]=el.value; refresh(); });
@@ -554,33 +558,55 @@ function openPhotoPicker(current, onChoose){
 }
 
 /* ---------- glimpse: pick which photos/videos play, and upload videos ---------- */
+function glTile(m,on,idx,total){
+  const fp=(state.focus&&state.focus[m.u])||'50% 50%';
+  const media = m.v
+    ? `<video src="${esc(m.u)}" muted playsinline preload="metadata"></video><span class="glp-v" aria-hidden="true">▶</span><button class="glp-rm" data-vrm="${esc(m.u)}" type="button" aria-label="Delete this video">×</button>`
+    : `<img src="${esc(m.u)}" alt="" style="object-position:${fp}"><button class="glp-adj" data-adj="${esc(m.u)}" type="button" title="Reposition" aria-label="Reposition photo">⤢</button>`;
+  const ord = on ? `<span class="glp-ord">${idx>0?`<button type="button" class="glp-mv" data-mv="up" data-u="${esc(m.u)}" aria-label="Move earlier">↑</button>`:''}${idx<total-1?`<button type="button" class="glp-mv" data-mv="down" data-u="${esc(m.u)}" aria-label="Move later">↓</button>`:''}</span>` : '';
+  return `<label class="glp${on?' on':''}"><input type="checkbox" data-gl="${esc(m.u)}" ${on?'checked':''}>${media}<span class="glp-tick" aria-hidden="true">✓</span>${ord}</label>`;
+}
 function glimpsePicsHTML(){
   const vids=state.videos||[];
-  const media=[...state.photos.map(u=>({u,v:false})),...vids.map(u=>({u,v:true}))];
-  const picked = (state.glimpse.pics&&state.glimpse.pics.length) ? new Set(state.glimpse.pics) : new Set(state.photos); // empty = all photos
+  const all=[...state.photos.map(u=>({u,v:false})),...vids.map(u=>({u,v:true}))];
+  const byUrl={}; all.forEach(m=>byUrl[m.u]=m);
+  const explicit=state.glimpse.pics&&state.glimpse.pics.length;
+  const selUrls=explicit ? state.glimpse.pics.filter(u=>byUrl[u]) : state.photos.slice(); // empty = all photos, in order
+  const selSet=new Set(selUrls);
+  const unsel=all.filter(m=>!selSet.has(m.u));
+  const speed=state.glimpse.speed||'medium';
   let h=`<span class="flabel">What plays in the glimpse</span>`;
-  if(!media.length) h+=`<p class="empty-note">Add photos in Basics first — they'll appear here to choose from. You can add videos below.</p>`;
+  if(!all.length) h+=`<p class="empty-note">Add photos in Basics first — they'll appear here to choose from. You can add videos below.</p>`;
   else{
-    h+=`<p class="hint" style="margin:-2px 0 10px">Tick the photos and videos to include.${(state.glimpse.pics&&state.glimpse.pics.length)?'':' All photos are on by default.'}</p>`;
-    h+=`<div class="glpick">`+media.map(m=>{
-      const on=picked.has(m.u);
-      const fp=(state.focus&&state.focus[m.u])||'50% 50%';
-      return `<label class="glp${on?' on':''}"><input type="checkbox" data-gl="${esc(m.u)}" ${on?'checked':''}>`+
-        (m.v?`<video src="${esc(m.u)}" muted playsinline preload="metadata"></video><span class="glp-v" aria-hidden="true">▶</span><button class="glp-rm" data-vrm="${esc(m.u)}" type="button" aria-label="Delete this video">×</button>`
-            :`<img src="${esc(m.u)}" alt="" style="object-position:${fp}"><button class="glp-adj" data-adj="${esc(m.u)}" type="button" title="Reposition" aria-label="Reposition photo">⤢</button>`)+
-        `<span class="glp-tick" aria-hidden="true">✓</span></label>`;
-    }).join('')+`</div>`;
+    h+=`<div class="gl-bulk"><button type="button" class="ghost-btn" id="gl-all">Select all</button><button type="button" class="ghost-btn" id="gl-photos">Photos only</button></div>`;
+    h+=`<p class="hint" style="margin:6px 0 10px">Tick what to include; use ↑ ↓ to set the order they play.${explicit?'':' All photos are on by default.'}</p>`;
+    h+=`<div class="glpick">`+selUrls.map((u,idx)=>glTile(byUrl[u],true,idx,selUrls.length)).join('')+unsel.map(m=>glTile(m,false)).join('')+`</div>`;
   }
+  h+=`<div class="field"><label for="gl-speed">Animation speed</label><select class="inp" id="gl-speed" style="width:100%"><option value="slow"${speed==='slow'?' selected':''}>Slow — 6s a photo</option><option value="medium"${speed==='medium'?' selected':''}>Medium — 4s a photo</option><option value="fast"${speed==='fast'?' selected':''}>Fast — 2.5s a photo</option></select></div>`;
   h+=`<label class="drop sm" id="vdrop"><input type="file" id="vfile" accept="video/mp4,video/webm,video/quicktime" multiple hidden><strong>Add videos</strong><br>or drop them here</label><p class="hint">Videos play in the glimpse only. Up to ${siteCfg.maxVideoMb||60} MB each, and ${siteCfg.maxPhotos||100} photos and videos in total.</p>`;
   return h;
 }
 function wireGlimpse(p){
+  const allMedia=()=>[...state.photos,...(state.videos||[])];
   p.querySelectorAll('[data-gl]').forEach(cb=>cb.onchange=()=>{
-    const order=[...state.photos,...(state.videos||[])];
     const checked=new Set([...p.querySelectorAll('[data-gl]')].filter(x=>x.checked).map(x=>x.dataset.gl));
-    state.glimpse.pics=order.filter(u=>checked.has(u));
+    const base=(state.glimpse.pics&&state.glimpse.pics.length)?state.glimpse.pics:state.photos; // current order
+    const prev=base.filter(u=>checked.has(u));                                  // keep existing order
+    const added=allMedia().filter(u=>checked.has(u)&&!prev.includes(u));        // new ones at the end
+    state.glimpse.pics=[...prev,...added];
     renderPanel(); refresh(true);
   });
+  p.querySelectorAll('.glp-mv').forEach(b=>b.onclick=e=>{
+    e.preventDefault(); e.stopPropagation();
+    let pics=(state.glimpse.pics&&state.glimpse.pics.length)?state.glimpse.pics.slice():state.photos.slice();
+    const idx=pics.indexOf(b.dataset.u); if(idx<0) return;
+    const j=b.dataset.mv==='up'?idx-1:idx+1; if(j<0||j>=pics.length) return;
+    [pics[idx],pics[j]]=[pics[j],pics[idx]];
+    state.glimpse.pics=pics; renderPanel(); refresh(true);
+  });
+  const ba=p.querySelector('#gl-all'); if(ba) ba.onclick=()=>{ state.glimpse.pics=allMedia(); renderPanel(); refresh(true); };
+  const bp=p.querySelector('#gl-photos'); if(bp) bp.onclick=()=>{ state.glimpse.pics=state.photos.slice(); renderPanel(); refresh(true); };
+  const sp=p.querySelector('#gl-speed'); if(sp) sp.onchange=()=>{ state.glimpse.speed=sp.value; refresh(true); };
   p.querySelectorAll('[data-vrm]').forEach(b=>b.onclick=e=>{
     e.preventDefault(); e.stopPropagation();
     const u=b.dataset.vrm;
