@@ -2,6 +2,8 @@
 //   npm run dev            (in one terminal, with TEST_PAYMENTS=true)
 //   npm test               (in another)
 // Against a deployed site that uses real Razorpay, the payment steps are skipped.
+import { photosIn } from '../server/sanitize.js';
+
 const base = (process.env.SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
 let passed = 0, failed = 0;
 const ok = (cond, label, extra) => { if (cond) { passed++; console.log('  ✓', label); } else { failed++; console.log('  ✗', label, extra ?? ''); } };
@@ -55,6 +57,12 @@ const iso = (days) => { const d = new Date(Date.now() + days * 864e5); return d.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 console.log(`\nTesting ${base}\n`);
+// Checks the local code directly: uploads missing from photosIn() are deleted on the first save after 10 minutes.
+const media = { photos: ['photo'], videos: ['video'], music: { src: 'song' }, puzzle: { photo: 'puzzle', surprise: 'surprise' },
+  sketchbook: { cover: 'cover', photos: { 0: 'page' } }, galaxy: { astroPhoto: 'astro' } };
+const kept = photosIn(media);
+const missing = ['photo', 'video', 'song', 'puzzle', 'surprise', 'cover', 'page', 'astro'].filter((u) => !kept.includes(u));
+ok(!missing.length, 'clean-up keeps every photo, video and song still in use', `missing: ${missing.join(', ')}`);
 const health = await call('GET', 'health');
 ok(health.status === 200, `server is up (store: ${health.data.store}, payments: ${health.data.payments})`);
 if (String(health.data.site || '').startsWith('private')) {
@@ -99,6 +107,12 @@ if (freeMode) {
   ok(pub.status === 200 && pub.data.published && pub.data.url.endsWith(`/g/${slug}`), `free publishing works without email or payment (${pub.data.url})`);
   const locked = await call('GET', `view/${slug}`);
   ok(locked.data.locked === true && !('photos' in locked.data.gift), 'gift is locked before the date');
+  const guess = await call('POST', 'unlock', { body: { slug, password: 'definitely-wrong' } });
+  ok(locked.data.canSkip ? guess.status === 401 && !guess.data.gift : guess.status === 404, 'skipping the wait is refused without the right password');
+  if (locked.data.canSkip && process.env.SKIP_PASSWORD) {
+    const early = await call('POST', 'unlock', { body: { slug, password: process.env.SKIP_PASSWORD } });
+    ok(early.status === 200 && early.data.gift.photos?.length === 1, 'the right password opens a locked gift early');
+  }
   ok((await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, unlock: { date: iso(-1), tz: 'Asia/Kolkata' } } } })).status === 200, 'can edit after publishing');
   ok((await call('GET', `view/${slug}`)).data.locked === false, 'opens once the date has started');
   await visitChecks(slug);
@@ -155,9 +169,12 @@ const ag = (await call('GET', `gifts/${id}`, { key })).data.gift.config;
 ok(ag.galaxy.astroCount === 2 && ag.galaxy.astroPhoto === '' && ag.galaxy.astroFaces[0].x === 1 && ag.galaxy.astroFaces[0].y === 0 && ag.galaxy.astroFaces[0].r === 0.5 && ag.galaxy.astroFaces[1].x === 0.65,
   'astronaut settings are clamped and unsafe photo addresses dropped');
 ok(ag.puzzle.candles === true && ag.puzzle.surprise === '' && ag.puzzle.caption === 'Hi {name}', 'candle settings saved, outside photo address dropped');
+await call('PUT', `gifts/${id}`, { key, body: { config: { ...cfg, show: { ending: true }, ending: { caption: 'More to come' }, music: { hideButton: true } } } });
+const eg = (await call('GET', `gifts/${id}`, { key })).data.gift.config;
+ok(eg.show.ending === true && eg.ending.caption === 'More to come' && eg.music.hideButton === true, 'closing glimpse and hidden song button are saved');
 await call('PUT', `gifts/${id}`, { key, body: { config: { name: 'Old gift' } } });
 const og = (await call('GET', `gifts/${id}`, { key })).data.gift.config;
-ok(og.galaxy.astroCount === 0 && og.puzzle.candles === false, 'gifts saved before these features keep them switched off');
+ok(og.galaxy.astroCount === 0 && og.puzzle.candles === false && og.show.ending === false && og.music.hideButton === false, 'gifts saved before these features keep them switched off');
 await call('PUT', `gifts/${id}`, { key, body: { config: cfg } });
 
 ok((await call('GET', 'cron/cleanup')).status === 401, 'clean-up job refuses requests without the secret');

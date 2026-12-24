@@ -23,17 +23,20 @@ Sell personalised birthday websites. People build a gift for free, pay once to p
 - Visit log: each time a published link is opened (and when the gift itself is opened) the time, device type/model, system, browser and an approximate location (city/region/country from the IP address — never a street address or GPS, and the IP itself isn't stored) are recorded. The creator sees it in the builder's **Visits** tab and can download a CSV. Needs `supabase/visits.sql` run once. Approximate location uses the geo data the host (Netlify/Vercel) attaches to each request, so there's no extra service; it's disclosed on the privacy page.
 - A **Gifts** section: a little form at the end where the birthday person ticks what they'd like (up to 8 options you write) and adds a note, then sends it back. Replies appear in the builder's **Replies** tab (with a "most wanted" tally and a CSV download) — nothing is emailed. Needs `supabase/responses.sql` run once.
 - An **opening glimpse**: a cinematic slideshow that plays first — photos and short videos, one at a time, with a slow fade and gentle zoom. In the **Glimpse** tab you pick which photos and videos appear (with **Select all** / **Photos only**), set their **order** with ↑ ↓, choose the **animation speed** (slow/medium/fast), and upload videos (MP4/WebM/MOV, up to 60 MB each; glimpse only). Videos need `supabase/video.sql` run once (raises the bucket to 60 MB and allows video types).
+- A **closing glimpse** after the chat: the same slideshow comes back, starting with the next photo or video after where the opening one stopped. It has its own caption and on/off switch in the **Closing glimpse** tab.
+- **Hide the song button**: a tick box under the song in Basics removes the ♪ pause button from the gift.
 - **Page pacing**: each page holds for 5 seconds before the next one appears, so the gift is read at a gentle pace. The puzzle (solve) and Gifts (send) pages keep their own locks instead.
 - **Choose which photo goes where**: on the Polaroid wall and the Galaxy cards, tap a slot's thumbnail to pick any uploaded photo for it (or leave it on "Auto" to use the next photo in order). The puzzle photo can also be picked from your uploads ("Choose from your photos"), and the sketchbook has its own per-page photo controls.
 - **Galaxy face shape**: the astronaut face cut-outs can be a **circle** or an **oval** (ovals fit faces better) — set it in the Galaxy tab.
 - **Reposition a photo**: photos are cropped to fill each frame, so tap the ⤢ on any photo thumbnail — in Basics, Glimpse, the Polaroid/Galaxy slots, or the sketchbook — to drag its focal point (what stays in view). The setting is saved per photo and applied on every page the photo appears.
 - Up to **100 photos and videos** per gift in total (whichever mix), bounded by the storage limit.
 - **Delete a gift** from the builder: the Basics tab's "Delete this gift", or the × on any gift in the **Your gifts** list. It removes the gift, its link, and every photo and video for good.
+- **Skip the waiting**: set `SKIP_PASSWORD` to show a button on the countdown that opens a gift early for anyone who knows the password (one password for every gift).
 - A real lock. Before the opening time the server sends only the countdown. Photos and messages are released after midnight in the chosen time zone, so changing a phone's clock does nothing.
 - Edits after publishing go live immediately. Buyers can delete a gift and all its photos.
 - A Razorpay webhook publishes gifts even if the buyer closes the tab mid-payment.
 - A report button on every gift, plus an admin command to take pages down.
-- Automatic clean-up: unpaid drafts after 30 days, published gifts a year after they open.
+- Automatic clean-up: unpaid drafts after 30 days, published gifts are kept until deleted (set `KEEP_DAYS` to expire them).
 - Landing page, demo, and the Terms, Privacy, Refunds, Delivery and Contact pages Razorpay asks for.
 
 ---
@@ -65,7 +68,7 @@ npm test                  # 24 checks: drafts, uploads, link names, payment, loc
 | Your legal name, address, email, phone | `public/assets/site.js` (fills every legal page) |
 | Link preview image for WhatsApp | Replace `https://YOUR-DOMAIN` in `public/index.html` and `public/view.html`; swap `public/og.png` if you like |
 | Policy wording | `public/legal/*.html`. These are **templates**: have a lawyer or CA review them. |
-| How long things are kept | `KEEP_DAYS`, `DRAFT_DAYS` env vars (update the privacy page to match) |
+| How long things are kept | `KEEP_DAYS` (0 = forever), `DRAFT_DAYS` env vars (update the privacy page to match) |
 
 ## 3. Go live
 

@@ -63,13 +63,15 @@ function ownerView(cfg, gift) {
     config: gift.config, email: gift.email || '', phone: gift.phone || '', paidAt: gift.paidAt || null, updatedAt: gift.updatedAt,
   };
 }
+/** When a published gift is deleted. null = never (KEEP_DAYS=0). */
+const expiryFrom = (cfg, opens) => (cfg.keepDays ? opens + cfg.keepDays * 86400_000 : null);
 async function markPaid(ctx, gift, { orderId, paymentId }) {
   if (gift.status === 'paid') return gift;
   const now = Date.now();
   const u = unlockInfo(gift.config?.unlock);
   const opens = Math.max(now, u?.serverAt || 0);
   let slug = gift.pendingSlug || normalizeSlug(gift.config?.name) || gift.id.slice(0, 8);
-  const patch = { status: 'paid', orderId, paymentId, paidAt: now, updatedAt: now, expiresAt: opens + ctx.cfg.keepDays * 86400_000, pendingSlug: null };
+  const patch = { status: 'paid', orderId, paymentId, paidAt: now, updatedAt: now, expiresAt: expiryFrom(ctx.cfg, opens), pendingSlug: null };
   for (let attempt = 0; attempt < 4; attempt++) {
     try { return await ctx.store.updateGift(gift.id, { ...patch, slug }); }
     catch (e) {
@@ -136,7 +138,7 @@ route('PUT', 'gifts/:id', async (ctx, p) => {
   const cfg = sanitizeConfig(body.config, ctx.store.photoPrefix);
   const now = Date.now();
   const patch = { config: cfg, unlockAt: unlockInfo(cfg.unlock)?.serverAt ?? null, updatedAt: now };
-  if (gift.status === 'paid') { const u = unlockInfo(cfg.unlock); patch.expiresAt = Math.max(gift.paidAt || now, u?.serverAt || 0) + ctx.cfg.keepDays * 86400_000; }
+  if (gift.status === 'paid') { const u = unlockInfo(cfg.unlock); patch.expiresAt = expiryFrom(ctx.cfg, Math.max(gift.paidAt || now, u?.serverAt || 0)); }
   // photos that were removed from the gift get deleted from storage
   // (uploads get a 10-minute grace period so an autosave that raced an upload can't delete the new photo)
   const used = new Set(photosIn(cfg).map((u) => u.slice(ctx.store.photoPrefix.length)));
@@ -292,6 +294,8 @@ route('POST', 'webhooks/razorpay', async (ctx) => {
 RAZORPAY */
 
 // ---------- the public gift ----------
+/** What the renderer needs to show the countdown's date and time zone. */
+const publicUnlock = (u) => (u ? { date: u.date, local: u.local, at: u.at, long: u.long, short: u.short, zone: u.zone } : null);
 route('GET', 'view/:slug', async (ctx, p) => {
   const priv = ctx.cfg.privateSite;
   const slug = normalizeSlug(safeDecode(p.slug) ?? '');
@@ -302,12 +306,24 @@ route('GET', 'view/:slug', async (ctx, p) => {
   const now = Date.now();
   const c = gift.config || {};
   const u = unlockInfo(c.unlock);
-  const pub = u ? { date: u.date, local: u.local, at: u.at, long: u.long, short: u.short, zone: u.zone } : null;
+  const pub = publicUnlock(u);
   if (u && now < u.serverAt) {
     // Locked: only what the countdown screen needs. No photos, no messages.
-    return json({ locked: true, private: priv, serverNow: now, gift: { name: c.name, unlock: pub, curtain: c.curtain, show: { curtain: true }, complete: false } });
+    return json({ locked: true, canSkip: !!ctx.cfg.skipPassword, private: priv, serverNow: now, gift: { name: c.name, unlock: pub, curtain: c.curtain, show: { curtain: true }, complete: false } });
   }
   return json({ locked: false, private: priv, serverNow: now, gift: { ...c, unlock: pub, complete: true } });
+});
+// "Skip the waiting": the right SKIP_PASSWORD releases a locked gift early.
+route('POST', 'unlock', async (ctx) => {
+  if (!ctx.cfg.skipPassword) fail(404, 'Not found');
+  const body = await readJson(ctx.request, 1000);
+  await new Promise((r) => setTimeout(r, 600)); // slows down guessing
+  if (!safeEqual(String(body.password || '').trim(), ctx.cfg.skipPassword)) fail(401, "That password isn't right.");
+  const slug = normalizeSlug(body.slug);
+  const gift = isSlug(slug) ? await ctx.store.getBySlug(slug) : null;
+  if (!gift || gift.status !== 'paid') fail(404, "We couldn't find that gift.");
+  const c = gift.config || {};
+  return json({ gift: { ...c, unlock: publicUnlock(unlockInfo(c.unlock)), complete: true } });
 });
 // ---------- visit log: when a gift link is opened, and on what kind of device ----------
 // Records time, device type/model (when the browser shares it), system and browser. No IP address or location.

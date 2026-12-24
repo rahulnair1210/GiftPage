@@ -29,9 +29,12 @@ const SCHEMA = {
                list:{label:'Options to tick',add:'Add option',offset:null,max:8,hint:'They can tick any of these. Mix gift ideas with a “yes, I’ll celebrate” line if you like — up to 8.'},
                hint:'Replies come to you only, in the Replies tab — nothing is emailed to anyone.' },
   chat:      { label:'Chat', title:'Chat', desc:'A phone that receives your messages one by one, with typing dots in between.',
-               fields:[{k:'contact',label:'Contact name'}], list:{label:'Messages',add:'Add message',offset:null} }
+               fields:[{k:'contact',label:'Contact name'}], list:{label:'Messages',add:'Add message',offset:null} },
+  ending:    { label:'Closing glimpse', title:'Closing glimpse', desc:'The slideshow comes back after the chat to end the gift, starting with the next photo or video after the one where the opening glimpse stopped.',
+               fields:[{k:'caption',label:'Caption shown over the photos (optional)'}],
+               hint:'It uses the same photos, videos, order and speed as the Glimpse tab. If the opening glimpse is hidden, it starts from the first one.' }
 };
-const ORDER = ['basics','glimpse','curtain','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'];
+const ORDER = ['basics','glimpse','curtain','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat','ending'];
 
 let state = makeDefaults();
 let active = 'basics';
@@ -49,10 +52,10 @@ const unlockInfo = () => unlockInfoFor(state.unlock);
 const unlockNote = () => unlockNoteFor(state.unlock);
 
 /* ---------- preview document (iframe srcdoc resolves /gift/... against this page) ---------- */
-const ASSET_V = '1';
+const ASSET_V = '4';
 function previewDoc(opts={}){
   const data = giftData(state, opts);
-  if(songDraft) data.music = { src: songDraft.url, name: songDraft.name, volume: songVolume() };   // demo song, preview only
+  if(songDraft) data.music = { src: songDraft.url, name: songDraft.name, volume: songVolume(), hideButton: !!state.music.hideButton };   // demo song, preview only
   const json = JSON.stringify(data).replace(/</g,'\\u003c');
   const close = '</' + 'script>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Preview</title>`+
@@ -153,14 +156,15 @@ function songHTML(){
   if(songBusy) h+=`<div class="song-up"><div class="bar"><i style="width:${songBusy.pct}%"></i></div><small>Saving ${esc(songBusy.name)} · ${songBusy.pct}%</small></div>`;
   else if(songDraft) h+=`<div class="song-row draft"><span class="song-ic" aria-hidden="true">♪</span><div class="song-meta"><span>${esc(songDraft.name)}</span><small><b class="demo-tag">Demo</b> ${fmtSize(songDraft.file.size)} · not saved yet</small></div><button class="icon-btn" id="song-discard" aria-label="Discard this song">×</button></div>
       ${songControls()}
-      <p class="hint">Only you can hear this. Play it with ▶ here, or hear it in the gift: press “Preview · skip” in the preview, then the ♪ button. Nothing is uploaded until you save.</p>
+      <p class="hint">Only you can hear this. Play it with ▶ here${m.hideButton?'':', or hear it in the gift: press “Preview · skip” in the preview, then the ♪ button'}. Nothing is uploaded until you save.</p>
       <div class="song-actions"><button class="btn-dark" id="song-save" type="button">Save song</button><button class="ghost-btn" id="song-discard2" type="button">Discard</button>
       <label class="link-btn song-change"><input type="file" id="song-file" accept="audio/*,.mp3,.m4a" hidden>Try a different song</label></div>`;
   else if(m.src) h+=`<div class="song-row"><span class="song-ic" aria-hidden="true">♪</span><div class="song-meta"><span>${esc(m.name||'Your song')}</span><small>Saved · plays on repeat once they open the gift</small></div><button class="icon-btn" id="song-rm" aria-label="Remove the song">×</button></div>
       ${songControls()}
       <label class="link-btn song-change"><input type="file" id="song-file" accept="audio/*,.mp3,.m4a" hidden>Change song</label>`;
   else h+=`<label class="drop song-drop" id="song-drop"><input type="file" id="song-file" accept="audio/*,.mp3,.m4a" hidden><strong>♪ Add a song</strong><br>MP3 or M4A, up to 15 MB. You can listen before saving.</label>`;
-  h+=`<p class="hint">It starts when they press “Open your gift”, keeps playing through every section, and starts again from the beginning when it ends. They can pause it with the ♪ button; the volume slider is only here for you. Only use a song you're allowed to share.</p></div>`;
+  if(songDraft||m.src) h+=`<label class="check"><input type="checkbox" id="song-hide" ${m.hideButton?'checked':''}> Hide the song button in the gift</label>`;
+  h+=`<p class="hint">It starts when they press “Open your gift”, keeps playing through every section, and starts again from the beginning when it ends. ${m.hideButton?'The ♪ button is hidden, so they can’t pause it; it pauses by itself when they leave the page.':'They can pause it with the ♪ button.'} The volume slider is only here for you. Only use a song you're allowed to share.</p></div>`;
   return h;
 }
 function pickSong(f){
@@ -191,11 +195,12 @@ function wireSong(p){
   if(vol) vol.oninput=()=>{ const v=+vol.value/100; state.music=state.music||{src:'',name:''}; state.music.volume=v; edAudio.volume=v;
     p.querySelector('#ed-vol-out').textContent=`${vol.value}%`; scheduleSave(); };
   if(vol) vol.onchange=()=>refresh(true);
+  const hide=p.querySelector('#song-hide'); if(hide) hide.onchange=()=>{ state.music={...(state.music||{}),hideButton:hide.checked}; renderPanel(); refresh(true); };
   const save=p.querySelector('#song-save'); if(save) save.onclick=saveSong;
   p.querySelectorAll('#song-discard,#song-discard2').forEach(b=>b.onclick=()=>{ dropDraft(); renderPanel(); refresh(true); });
   const rm=p.querySelector('#song-rm');
   if(rm) rm.onclick=()=>{ if(!confirm('Remove the song from this gift?')) return; if(edAudio.src===state.music.src){ edAudio.pause(); edAudio.removeAttribute('src'); }
-    state.music={src:'',name:'',volume:state.music.volume}; renderPanel(); refresh(true); };
+    state.music={...state.music,src:'',name:''}; renderPanel(); refresh(true); };
   edSync();
 }
 function putWithProgress(url,body,headers,onPct){
@@ -219,7 +224,7 @@ async function saveSong(){
     await ensureGift();
     const up=await api(`gifts/${session.id}/music-upload`,{method:'POST',body:{type:d.type,size:d.file.size,name:d.file.name}});
     await putWithProgress(up.uploadUrl,d.file,up.headers,pct=>{ songBusy.pct=pct; const b=document.querySelector('.song-up i'), s=document.querySelector('.song-up small'); if(b) b.style.width=pct+'%'; if(s) s.textContent=`Saving ${d.file.name} · ${pct}%`; });
-    state.music={src:up.url,name:d.name,volume:songVolume()};
+    state.music={...state.music,src:up.url,name:d.name,volume:songVolume()};
     const wasPlaying=!edAudio.paused&&edAudio.src===d.url;
     songDraft=null;
     if(!wasPlaying) URL.revokeObjectURL(d.url);   // a playing demo keeps going; it switches to the saved copy on next play
@@ -998,6 +1003,7 @@ function mergeDefaults(cfg){
     if(v&&typeof v==='object'&&!Array.isArray(v)&&s[k]&&typeof s[k]==='object'&&!Array.isArray(s[k])) s[k]={...s[k],...v};
     else if(v!==undefined) s[k]=v;
   }
+  if(cfg.show&&!('ending' in cfg.show)) s.show.ending=false;   // gifts made before the closing glimpse keep it off until it's switched on
   s.sketchbook.photos=s.sketchbook.photos||{};
   s.music={src:'',name:'',volume:0.85,...(s.music||{})};
   if(!Array.isArray(s.galaxy.astroFaces)||s.galaxy.astroFaces.length<2) s.galaxy.astroFaces=[{x:.35,y:.4,r:.12},{x:.65,y:.4,r:.12}];

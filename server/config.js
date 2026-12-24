@@ -17,7 +17,7 @@ export function config() {
     privateSite: env('PRIVATE_SITE') === 'true',                // hide the home page and demo; the builder needs BUILDER_PASSWORD
     builderPassword: env('BUILDER_PASSWORD'),
     storageLimitMb: Math.max(10, parseInt(env('STORAGE_LIMIT_MB', '1000'), 10) || 1000), // Supabase free plan includes 1 GB
-    keepDays: parseInt(env('KEEP_DAYS', '365'), 10) || 365,     // paid gifts stay online this long after opening
+    keepDays: Math.max(0, parseInt(env('KEEP_DAYS', '0'), 10) || 0), // days a published gift stays online after opening; 0 = forever
     draftDays: parseInt(env('DRAFT_DAYS', '30'), 10) || 30,     // unpaid drafts are deleted after this much inactivity
     freePublishing: env('FREE_PUBLISHING') === 'true',          // on: anyone can publish without paying (no Razorpay needed)
     testPayments: env('TEST_PAYMENTS') === 'true',              // fake checkout for local development ONLY
@@ -33,6 +33,7 @@ export function config() {
       bucket: env('SUPABASE_BUCKET', 'gift-photos'),
     },
     email: { resendKey: env('RESEND_API_KEY'), from: env('EMAIL_FROM'), replyTo: env('EMAIL_REPLY_TO') },
+    skipPassword: env('SKIP_PASSWORD'),                       // opens a locked gift early; empty = no skip button
     adminToken: env('ADMIN_TOKEN'),
     cronSecret: env('CRON_SECRET'),
     dataDir: env('DATA_DIR', '.data'),

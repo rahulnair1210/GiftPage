@@ -15,7 +15,7 @@
 <link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300;12..96,500;12..96,800&family=Caveat:wght@500;700&family=Anton&family=Yellowtail&family=Space+Mono:wght@400;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/gift/gift.css?v=1">
+<link rel="stylesheet" href="/gift/gift.css?v=4">
 <style>
   .vmsg{min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;background:#2A060E;color:#F8E3C4;font-family:'Figtree',sans-serif}
   .vmsg h1{font-family:'Anton',Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:clamp(2.4rem,7vw,4.4rem);letter-spacing:.01em}
@@ -43,7 +43,7 @@
   <div class="row"><button id="rep-cancel">Cancel</button><button class="primary" id="rep-send">Send report</button></div>
 </dialog>
 <script src="/assets/site.js?v=1"></script>
-<script src="/gift/gift.js?v=1"></script>
+<script src="/gift/gift.js?v=4"></script>
 <script>
 (async function(){
   var slug = decodeURIComponent((location.pathname.split('/')[2] || '').trim());
@@ -73,16 +73,28 @@
     navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']).then(function (h) { hints = { model: h.model, platform: h.platform, platformVersion: h.platformVersion }; }).catch(function () {}); } catch (e) {}
   function logVisit(event) {
     if (mine()) return;
-    setTimeout(function () {   // a moment for the device details to arrive
-      try { fetch('/api/visit', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: slug, event: event, hints: hints }) }).catch(function () {}); } catch (e) {}
+    setTimeout(async function () {   // a moment for the device details to arrive
+      try { await fetch('/api/visit', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: slug, event: event, hints: hints }) }); } catch (e) {}
+      if (event === 'open') setInterval(reportReach, 1500);   // only once the "opened" row exists to attach it to
     }, 300);
   }
   logVisit('view');
-  // when they leave, tell the creator how far they got (the furthest page they scrolled to)
+  // tell the creator the furthest page reached: as they scroll, because phones often drop messages sent while
+  // closing a page, and once more when they leave in case the last page hasn't been sent yet
+  var reachSaved = 0, reachBusy = false;
+  function reachBody(page) { return JSON.stringify({ slug: slug, event: 'reach', page: page, pages: window.__giftPages || page, hints: hints }); }
+  async function reportReach() {
+    var page = window.__giftFurthest || 0; if (reachBusy || page <= reachSaved) return;
+    reachBusy = true;
+    try {
+      var r = await fetch('/api/visit', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: reachBody(page) });
+      if (r.ok) reachSaved = page;
+    } catch (e) {}   // tried again on the next tick
+    reachBusy = false;
+  }
   function sendReach() {
-    if (mine()) return;
-    var page = window.__giftFurthest || 0; if (!page) return;
-    try { navigator.sendBeacon('/api/visit', new Blob([JSON.stringify({ slug: slug, event: 'reach', page: page, pages: window.__giftPages || page, hints: hints })], { type: 'application/json' })); } catch (e) {}
+    var page = window.__giftFurthest || 0; if (page <= reachSaved || mine()) return;
+    try { navigator.sendBeacon('/api/visit', new Blob([reachBody(page)], { type: 'application/json' })); } catch (e) {}
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') sendReach(); });
   window.addEventListener('pagehide', sendReach);
@@ -94,6 +106,12 @@
         body: JSON.stringify({ slug: slug, choices: reply.choices, note: reply.note }) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
+    },
+    skipWait: !d.canSkip ? null : async function (password) {
+      var r = await fetch('/api/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: slug, password: password }) });
+      var x = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(x.error || 'Something went wrong. Try again.');
+      return x.gift;
     },
     loadFull: async function(){ var x = await load(); return x && !x.locked && x.gift ? x.gift : null; },
     footerHTML: d.private ? '' : ' · <a href="/">Made with ' + (window.SITE ? SITE.brand : 'Giftpage') + '</a> · <button class="report" type="button">Report</button>'

@@ -463,17 +463,23 @@ I.gifts=function(sec){var z=G.gifts||{},labels=(z.items&&z.items.length?z.items:
       .catch(function(){btn.disabled=false;btn.textContent='Send it back 💌';err.textContent="Couldn't send — check your connection and try again.";err.hidden=false})});};
 
 /* ---- glimpse: a cinematic photo slideshow that plays first, one photo at a time with a slow cross-fade + zoom ---- */
-B.glimpse=function(){var z=G.glimpse||{};
+/* the closing glimpse (after the chat) plays the same photos and videos, starting where the opening one stopped */
+var glNext=0,glResume=null;
+function glimpseHTML(id,label,caption,end){var z=G.glimpse||{};
   var M=(z.pics&&z.pics.length)?z.pics:((G.photos&&G.photos.length)?G.photos:PLACEHOLDERS);   // the chosen pics/videos, else all photos
   var slides=M.map(function(src,i){
     return isVid(src)
       ? '<video class="gl-slide'+(i?'':' on')+'" src="'+esc(src)+'" muted playsinline preload="metadata"></video>'
-      : '<img class="gl-slide'+(i?'':' on')+'" src="'+esc(src)+'" alt="" draggable="false"'+(i?' loading="lazy"':'')+'>';
+      : '<img class="gl-slide'+(i?'':' on')+'" src="'+esc(src)+'" alt="" draggable="false"'+(i||end?' loading="lazy"':'')+'>';
   }).join('');
-  return '<section id="s-glimpse" class="s-glimpse" aria-label="A glimpse"><div class="gl-stage">'+slides+'</div><div class="gl-veil" aria-hidden="true"></div>'+
-    '<div class="gl-text">'+(z.caption?'<p class="gl-cap hand">'+t(z.caption)+'</p>':'')+'</div>'+
-    '<div class="gl-cue" aria-hidden="true"><span>scroll</span><em></em></div></section>'};
-I.glimpse=function(sec){var slides=[].slice.call(sec.querySelectorAll('.gl-slide'));if(!slides.length)return;
+  return '<section id="s-'+id+'" class="s-glimpse" aria-label="'+label+'"><div class="gl-stage">'+slides+'</div><div class="gl-veil" aria-hidden="true"></div>'+
+    '<div class="gl-text">'+(caption?'<p class="gl-cap hand">'+t(caption)+'</p>':'')+'</div>'+
+    (end?'':'<div class="gl-cue" aria-hidden="true"><span>scroll</span><em></em></div>')+'</section>'}
+B.glimpse=function(){return glimpseHTML('glimpse','A glimpse',(G.glimpse||{}).caption,false)};
+B.ending=function(){return glimpseHTML('ending','A closing glimpse',(G.ending||{}).caption,true)};
+I.glimpse=function(sec){playGlimpse(sec,false)};
+I.ending=function(sec){playGlimpse(sec,true)};
+function playGlimpse(sec,end){var slides=[].slice.call(sec.querySelectorAll('.gl-slide'));if(!slides.length)return;
   var i=0,timer=0,vis=false,DUR={slow:6000,medium:4200,fast:2500}[(G.glimpse||{}).speed]||4200;
   function cur(){return slides[i]}
   function play(el){if(el&&el.tagName==='VIDEO'){try{el.currentTime=0;var p=el.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}}
@@ -484,22 +490,25 @@ I.glimpse=function(sec){var slides=[].slice.call(sec.querySelectorAll('.gl-slide
     cur().classList.remove('on');i=(i+1)%slides.length;cur().classList.add('on');play(cur());schedule()}
   slides.forEach(function(el){if(el.tagName==='VIDEO')el.addEventListener('ended',function(){if(vis&&el.classList.contains('on')){clearTimeout(timer);advance()}})});
   function start(){if(vis)return;vis=true;play(cur());schedule()}
-  function stop(){vis=false;clearTimeout(timer);var el=cur();if(el&&el.tagName==='VIDEO'){try{el.pause()}catch(e){}}}
-  onVisible(sec,function(v){v?start():stop()});};
+  function stop(){if(!vis)return;vis=false;clearTimeout(timer);var el=cur();if(el&&el.tagName==='VIDEO'){try{el.pause()}catch(e){}}
+    if(!end){glNext=(i+1)%slides.length;if(glResume)glResume()}}
+  if(end)glResume=function(){if(vis)return;cur().classList.remove('on');i=glNext;cur().classList.add('on')};
+  /* a quarter on screen, not just touching its edge, or it would keep playing unseen while the next page is showing */
+  new IntersectionObserver(function(es){es.forEach(function(e){e.intersectionRatio>=.25?start():stop()})},{threshold:[0,.25]}).observe(sec)}
 
 /* ---- assemble (only once the doors are open, so nothing can be scrolled to early) ---- */
-var ORDER=['glimpse','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat'],app=document.getElementById('gift'),built=false;
+var ORDER=['glimpse','puzzle','age','birthday','polaroids','sketchbook','galaxy','gifts','chat','ending'],app=document.getElementById('gift'),built=false;
 /* a small "which page am I on" badge, e.g. 3/10, that follows the section in view */
 function pageCounter(){
   var secs=[].slice.call(app.querySelectorAll('section'));if(secs.length<2)return;
   var badge=document.createElement('div');badge.className='pagecount';badge.setAttribute('aria-hidden','true');
   badge.innerHTML='<b>1</b><i>/'+secs.length+'</i>';document.body.appendChild(badge);
-  var num=badge.querySelector('b'),ratio=new WeakMap(),cur=-1;
+  var num=badge.querySelector('b'),cur=-1;
+  /* the current page is the one crossing the middle of the screen, so sections taller than a phone still count */
   var io=new IntersectionObserver(function(es){
-    es.forEach(function(e){ratio.set(e.target,e.isIntersecting?e.intersectionRatio:0)});
-    var best=0,bi=cur<0?0:cur;secs.forEach(function(s,i){var rr=ratio.get(s)||0;if(rr>best){best=rr;bi=i}});
-    if(bi!==cur){cur=bi;num.textContent=bi+1;if(bi+1>(window.__giftFurthest||0))window.__giftFurthest=bi+1}
-  },{threshold:[0,.2,.4,.6,.8]});
+    es.forEach(function(e){if(!e.isIntersecting)return;var bi=secs.indexOf(e.target);
+      if(bi!==cur){cur=bi;num.textContent=bi+1;if(bi+1>(window.__giftFurthest||0))window.__giftFurthest=bi+1}});
+  },{rootMargin:'-50% 0px -50% 0px',threshold:0});
   secs.forEach(function(s){io.observe(s)});
 }
 /* apply each photo's saved focal point everywhere it appears, so cropped-off faces can be brought into view */
@@ -521,7 +530,7 @@ function gate(){
   function apply(){var f=frontier();secs.forEach(function(s,i){s.style.display=i>f?'none':''})}   // reveal up to the current page only
   function hideBadge(){badge.classList.remove('on')}
   function clear(i){if(cleared[i])return;cleared[i]=true;clearInterval(timers[i]);timers[i]=0;hideBadge();apply()}
-  function startTimer(i){if(cleared[i]||timers[i]||!timed(secs[i]))return;
+  function startTimer(i){if(cleared[i]||timers[i]||!timed(secs[i])||i===secs.length-1)return;   // nothing to wait for on the last page
     var left=HOLD;badge.textContent='A moment… '+left;badge.classList.add('on');
     timers[i]=setInterval(function(){left--;if(left<=0)clear(i);else badge.textContent='A moment… '+left},1000)}
   secs.forEach(function(s,i){onVisible(s,function(v){
@@ -565,7 +574,11 @@ function startSong(){var src=songSrc();if(!src)return;songWanted=true;primeSong(
     var once=function(){document.removeEventListener('pointerdown',once,true);if(songWanted)startSong()};
     document.addEventListener('pointerdown',once,true)});
   else setSongUI()}
-function makeSongButton(){if(songBtn||!songSrc())return;
+function songHidden(){return !!(G.music&&G.music.hideButton)}
+/* with no button to stop it, the song pauses when they leave the page and carries on when they come back */
+document.addEventListener('visibilitychange',function(){if(!songHidden()||!song||!songWanted)return;
+  if(document.hidden)song.pause();else{var p=song.play();if(p&&p.catch)p.catch(function(){})}});
+function makeSongButton(){if(songBtn||!songSrc()||songHidden())return;
   songBtn=document.createElement('button');songBtn.type='button';songBtn.className='song-btn';
   songBtn.innerHTML='<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="note" aria-hidden="true">♪</span>';
   songBtn.onclick=function(e){e.stopPropagation();songBtn.classList.remove('nudge');
@@ -578,7 +591,23 @@ function openCurtain(instant){build();clearInterval(iv);if(!cur)return;var c=cur
   if(instant){c.remove();return}c.classList.add('open');setTimeout(function(){c.remove()},1800)}
 function pad(n){return n<10?'0'+n:''+n}
 function setVal(el,v){if(el.textContent!==v){el.textContent=v;if(!reduce){el.classList.remove('tick');void el.offsetWidth;el.classList.add('tick')}}}
-function ready(stage,justOpened){var sub=cur.querySelector('.sub');sub.innerHTML=t(G.curtain.label)+' '+esc(NAME);
+/* "Skip the waiting": asks for the password; the server only hands over the gift if it's right */
+function skipBox(){
+  var box=document.createElement('div');box.className='skip';
+  box.innerHTML='<button type="button" class="skip-btn">Skip the waiting, open now</button>'+
+    '<form hidden><div class="skip-row"><input type="password" placeholder="you know the password" aria-label="Password" autocomplete="off" required><button type="submit">Open</button></div><p class="skip-msg" role="alert"></p></form>';
+  var btn=box.querySelector('.skip-btn'),form=box.querySelector('form'),input=box.querySelector('input'),send=form.querySelector('button'),msg=box.querySelector('.skip-msg');
+  btn.onclick=function(){btn.hidden=true;form.hidden=false;input.focus()};
+  form.onsubmit=async function(e){
+    e.preventDefault();if(send.disabled)return;
+    primeSong();   /* inside the tap, before any waiting */
+    send.disabled=true;send.textContent='Opening…';msg.textContent='';
+    try{var full=await opts.skipWait(input.value)}
+    catch(x){send.disabled=false;send.textContent='Open';msg.textContent=x.message;input.select();return}
+    for(var k in full)G[k]=full[k];G.complete=true;
+    openCurtain(false);makeSongButton();startSong();if(opts.onOpen)try{opts.onOpen()}catch(x){}};
+  return box}
+function ready(stage,justOpened){var skip=cur.querySelector('.skip');if(skip)skip.remove();var sub=cur.querySelector('.sub');sub.innerHTML=t(G.curtain.label)+' '+esc(NAME);
   stage.removeAttribute('role');stage.removeAttribute('aria-label');
   stage.innerHTML=(justOpened?'<p class="doors-open">The doors are open</p>':'')+'<button class="go">'+t(G.curtain.button)+'</button>';
   var go=stage.querySelector('.go');
@@ -612,7 +641,8 @@ function makeCurtain(){
     '<div class="cmsg"><div class="title"><span class="spark" aria-hidden="true">✦</span><h2>'+t(G.curtain.title)+'</h2><span class="spark" aria-hidden="true">✦</span></div><p class="sub">'+t(G.curtain.subtitle)+'</p><div class="stage"></div></div>';
   document.body.appendChild(cur);document.body.classList.add('locked');
   if(G.preview)cur.querySelector('.pv').onclick=function(){openCurtain(false);makeSongButton()};
-  var stage=cur.querySelector('.stage');if(locked)countdown(stage);else ready(stage,false)}
+  var stage=cur.querySelector('.stage');
+  if(locked){if(opts.skipWait&&!G.preview)cur.querySelector('.cmsg').appendChild(skipBox());countdown(stage)}else ready(stage,false)}
 
 if(G.startAt&&G.complete!==false){build();requestAnimationFrame(function(){goto(G.startAt,false)});makeSongButton()}
 else if((G.show&&G.show.curtain)||isLocked()||G.complete===false)makeCurtain();
