@@ -279,11 +279,13 @@ dialog::backdrop{background:rgba(24,12,20,.45);backdrop-filter:blur(3px)}
 .glp-adj{position:absolute;bottom:4px;left:4px;width:20px;height:20px;border:0;border-radius:6px;background:rgba(20,10,20,.62);color:#fff;font-size:11px;line-height:1;display:grid;place-items:center;cursor:pointer;z-index:2}
 .glp-adj:hover{background:var(--marigold);color:#2A1400}
 
-/* glimpse: select-all buttons + reorder arrows */
+/* glimpse: select-all buttons + drag to reorder */
 .gl-bulk{display:flex;gap:8px;margin-bottom:2px}
-.glp-ord{position:absolute;right:4px;bottom:4px;display:flex;gap:3px;z-index:3}
-.glp-mv{width:20px;height:20px;border:0;border-radius:6px;background:rgba(20,10,20,.66);color:#fff;font-size:12px;line-height:1;cursor:pointer;display:grid;place-items:center}
-.glp-mv:hover{background:var(--marigold);color:#2A1400}
+.glp-grab{position:absolute;right:4px;bottom:4px;z-index:3;height:24px;padding:0 7px;border:0;border-radius:6px;background:rgba(20,10,20,.7);color:#fff;font-size:12px;line-height:1;display:flex;align-items:center;gap:4px;cursor:grab;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.glp-grab:hover{background:var(--marigold);color:#2A1400}
+.glp.on{user-select:none;-webkit-user-select:none}
+.glp.dragging{opacity:.35}
+.glp-ghost{position:fixed;left:0;top:0;z-index:1000;margin:0;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.35);transform-origin:center}
 /* oval face markers in the galaxy builder */
 .face-pick.oval .face-ring{clip-path:ellipse(42% 50% at 50% 50%)}
 .helmet.oval i{clip-path:ellipse(42% 50% at 50% 50%)}

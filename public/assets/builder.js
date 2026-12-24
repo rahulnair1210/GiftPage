@@ -568,7 +568,7 @@ function glTile(m,on,idx,total){
   const media = m.v
     ? `<video src="${esc(m.u)}" muted playsinline preload="metadata"></video><span class="glp-v" aria-hidden="true">▶</span><button class="glp-rm" data-vrm="${esc(m.u)}" type="button" aria-label="Delete this video">×</button>`
     : `<img src="${esc(m.u)}" alt="" style="object-position:${fp}"><button class="glp-adj" data-adj="${esc(m.u)}" type="button" title="Reposition" aria-label="Reposition photo">⤢</button>`;
-  const ord = on ? `<span class="glp-ord">${idx>0?`<button type="button" class="glp-mv" data-mv="up" data-u="${esc(m.u)}" aria-label="Move earlier">↑</button>`:''}${idx<total-1?`<button type="button" class="glp-mv" data-mv="down" data-u="${esc(m.u)}" aria-label="Move later">↓</button>`:''}</span>` : '';
+  const ord = on ? `<button type="button" class="glp-grab" title="Drag to move" aria-label="Position ${idx+1} of ${total}. Drag, or use the arrow keys, to move"><span aria-hidden="true">⠿</span><b>${idx+1}</b></button>` : '';
   return `<label class="glp${on?' on':''}"><input type="checkbox" data-gl="${esc(m.u)}" ${on?'checked':''}>${media}<span class="glp-tick" aria-hidden="true">✓</span>${ord}</label>`;
 }
 function glimpsePicsHTML(){
@@ -584,7 +584,7 @@ function glimpsePicsHTML(){
   if(!all.length) h+=`<p class="empty-note">Add photos in Basics first — they'll appear here to choose from. You can add videos below.</p>`;
   else{
     h+=`<div class="gl-bulk"><button type="button" class="ghost-btn" id="gl-all">Select all</button><button type="button" class="ghost-btn" id="gl-photos">Photos only</button></div>`;
-    h+=`<p class="hint" style="margin:6px 0 10px">Tick what to include; use ↑ ↓ to set the order they play.${explicit?'':' All photos are on by default.'}</p>`;
+    h+=`<p class="hint" style="margin:6px 0 10px">Tick what to include. Drag to set the order they play (on a phone, drag the ⠿ handle).${explicit?'':' All photos are on by default.'}</p>`;
     h+=`<div class="glpick">`+selUrls.map((u,idx)=>glTile(byUrl[u],true,idx,selUrls.length)).join('')+unsel.map(m=>glTile(m,false)).join('')+`</div>`;
   }
   h+=`<div class="field"><label for="gl-speed">Animation speed</label><select class="inp" id="gl-speed" style="width:100%"><option value="slow"${speed==='slow'?' selected':''}>Slow — 6s a photo</option><option value="medium"${speed==='medium'?' selected':''}>Medium — 4s a photo</option><option value="fast"${speed==='fast'?' selected':''}>Fast — 2.5s a photo</option></select></div>`;
@@ -601,14 +601,7 @@ function wireGlimpse(p){
     state.glimpse.pics=[...prev,...added];
     renderPanel(); refresh(true);
   });
-  p.querySelectorAll('.glp-mv').forEach(b=>b.onclick=e=>{
-    e.preventDefault(); e.stopPropagation();
-    let pics=(state.glimpse.pics&&state.glimpse.pics.length)?state.glimpse.pics.slice():state.photos.slice();
-    const idx=pics.indexOf(b.dataset.u); if(idx<0) return;
-    const j=b.dataset.mv==='up'?idx-1:idx+1; if(j<0||j>=pics.length) return;
-    [pics[idx],pics[j]]=[pics[j],pics[idx]];
-    state.glimpse.pics=pics; renderPanel(); refresh(true);
-  });
+  wireGlimpseDrag(p.querySelector('.glpick'));
   const ba=p.querySelector('#gl-all'); if(ba) ba.onclick=()=>{ state.glimpse.pics=allMedia(); renderPanel(); refresh(true); };
   const bp=p.querySelector('#gl-photos'); if(bp) bp.onclick=()=>{ state.glimpse.pics=state.photos.slice(); renderPanel(); refresh(true); };
   const sp=p.querySelector('#gl-speed'); if(sp) sp.onchange=()=>{ state.glimpse.speed=sp.value; refresh(true); };
@@ -626,6 +619,68 @@ function wireGlimpse(p){
     ['dragleave','drop'].forEach(ev=>vd.addEventListener(ev,e=>{e.preventDefault();vd.classList.remove('over')}));
     vd.addEventListener('drop',e=>addVideos(e.dataTransfer.files));
   }
+}
+/* drag a ticked photo or video to change when it plays. Mouse: drag it from anywhere. Touch: drag its ⠿ handle, so
+   swiping on the photos still scrolls the page. Keyboard: arrow keys on the handle. */
+function wireGlimpseDrag(grid){
+  if(!grid) return;
+  const tiles=()=>[...grid.querySelectorAll('.glp.on')];
+  const renumber=()=>{ const all=tiles(); all.forEach((el,i)=>{ const g=el.querySelector('.glp-grab'); g.querySelector('b').textContent=i+1;
+    g.setAttribute('aria-label',`Position ${i+1} of ${all.length}. Drag, or use the arrow keys, to move`); }); };
+  const commit=()=>{ state.glimpse.pics=tiles().map(el=>el.querySelector('[data-gl]').dataset.gl); refresh(true); };
+  const moveTo=(tile,to)=>{ const all=tiles(), from=all.indexOf(tile); if(to===from||to<0||to>=all.length) return false;
+    all[to][to>from?'after':'before'](tile); renumber(); return true; };
+  let d=null;
+  const begin=()=>{
+    const r=d.tile.getBoundingClientRect(); d.dx=d.x0-r.left; d.dy=d.y0-r.top;
+    d.before=tiles();
+    d.ghost=d.tile.cloneNode(true); d.ghost.classList.add('glp-ghost'); d.ghost.style.width=r.width+'px'; d.ghost.style.height=r.height+'px';
+    document.body.appendChild(d.ghost); d.tile.classList.add('dragging'); d.on=true;
+    try{ grid.setPointerCapture(d.id); }catch{}
+    d.raf=requestAnimationFrame(tick);
+  };
+  const place=()=>{
+    d.ghost.style.transform=`translate(${d.x-d.dx}px,${d.y-d.dy}px) scale(1.06)`;
+    const over=document.elementFromPoint(d.x,d.y), t=over&&over.closest('.glp.on');
+    if(t&&t!==d.tile&&grid.contains(t)) moveTo(d.tile,tiles().indexOf(t));
+  };
+  const tick=()=>{   // near the top or bottom edge: scroll, so photos can be dragged further than one screen
+    if(!d||!d.on) return;
+    const panel=$('#panel'), own=panel.scrollHeight>panel.clientHeight+1&&getComputedStyle(panel).overflowY!=='visible', r=panel.getBoundingClientRect();
+    const top=own?Math.max(0,r.top):0, bottom=own?Math.min(innerHeight,r.bottom):innerHeight, edge=60;
+    const v=d.y<top+edge?-9:d.y>bottom-edge?9:0;
+    if(v){ (own?panel:window).scrollBy(0,v); place(); }
+    d.raf=requestAnimationFrame(tick);
+  };
+  const end=keep=>{
+    if(!d) return; const was=d; d=null; if(!was.on) return;
+    cancelAnimationFrame(was.raf); was.ghost.remove(); was.tile.classList.remove('dragging');
+    const swallow=e=>{ e.preventDefault(); e.stopPropagation(); };   // letting go must not tick or untick the photo
+    addEventListener('click',swallow,true); setTimeout(()=>removeEventListener('click',swallow,true),50);
+    const changed=was.before.some((el,i)=>tiles()[i]!==el);
+    if(!changed) return;
+    if(keep) commit(); else renderPanel();
+  };
+  grid.addEventListener('dragstart',e=>e.preventDefault());   // stop the browser's own image dragging
+  grid.addEventListener('pointerdown',e=>{
+    const tile=e.target.closest('.glp.on'), grab=e.target.closest('.glp-grab');
+    if(d||!tile||e.button||(!grab&&(e.pointerType!=='mouse'||e.target.closest('button')))) return;
+    d={tile,id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false};
+  });
+  grid.addEventListener('pointermove',e=>{
+    if(!d||e.pointerId!==d.id) return;
+    if(!d.on&&e.pointerType==='mouse'&&!e.buttons){ d=null; return; }
+    d.x=e.clientX; d.y=e.clientY;
+    if(!d.on){ if(Math.hypot(d.x-d.x0,d.y-d.y0)<6) return; begin(); }
+    e.preventDefault(); place();
+  });
+  grid.addEventListener('pointerup',e=>{ if(d&&e.pointerId===d.id) end(true); });
+  grid.addEventListener('pointercancel',e=>{ if(d&&e.pointerId===d.id) end(false); });
+  grid.addEventListener('keydown',e=>{
+    const grab=e.target.closest('.glp-grab'), step={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key]; if(!grab||!step) return;
+    e.preventDefault(); const tile=grab.closest('.glp');
+    if(moveTo(tile,tiles().indexOf(tile)+step)){ grab.focus(); commit(); }
+  });
 }
 async function addVideos(list){
   const files=[...list].filter(f=>/^video\/(mp4|webm|quicktime)$/.test(f.type));
